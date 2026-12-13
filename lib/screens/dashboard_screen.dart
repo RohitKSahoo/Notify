@@ -24,7 +24,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   Map<String, Uint8List> _appIcons = {};
   StreamSubscription<Map<dynamic, dynamic>>? _sub;
   bool _loading = true;
-  bool _introChecked = false;
+  static bool _hasPlayedThisLaunch = false;
 
   late final AnimationController _introCtrl;
   late final Animation<Offset> _cardSlide;
@@ -42,6 +42,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1650),
     );
+    if (_hasPlayedThisLaunch) {
+      _introCtrl.value = 1.0;
+    }
     _cardSlide = Tween<Offset>(
       begin: const Offset(0, 0.85),
       end: Offset.zero,
@@ -69,7 +72,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       curve: const Interval(0.42, 0.62, curve: Curves.easeOut),
     );
     _summarySlide = Tween<Offset>(
-      begin: const Offset(0, 0.65),
+      begin: const Offset(0, 1.05),
       end: Offset.zero,
     ).animate(CurvedAnimation(
       parent: _introCtrl,
@@ -117,15 +120,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       _loading = false;
     });
 
-    if (!_introChecked) {
-      _introChecked = true;
-      final playIntro = await NativeBridge.instance.consumeDashboardIntro();
-      if (!mounted) return;
-      if (playIntro) {
-        _introCtrl.forward(from: 0.0);
-      } else {
-        _introCtrl.value = 1.0;
-      }
+    if (!_hasPlayedThisLaunch) {
+      _hasPlayedThisLaunch = true;
+      _introCtrl.forward(from: 0.0);
     }
   }
 
