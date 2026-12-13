@@ -8,6 +8,9 @@ import android.content.IntentFilter;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -110,6 +113,8 @@ public class AnnouncementQueueManager {
     private Integer savedVolumeToRestore = null;
     private PowerManager.WakeLock wakeLock;
     private AudioFocusRequest focusRequest;
+    private Ringtone activeCallRingtone;
+    private final Runnable stopRingRunnable = this::stopCallRing;
     private volatile EventListener eventListener;
 
     private AnnouncementQueueManager(Context context) {
@@ -246,6 +251,7 @@ public class AnnouncementQueueManager {
     }
 
     public synchronized void stopCurrent() {
+        stopCallRing();
         if (tts != null && ttsReady) {
             tts.stop();
         }
@@ -286,6 +292,7 @@ public class AnnouncementQueueManager {
     }
 
     public synchronized void clearQueue() {
+        stopCallRing();
         queue.clear();
         if (tts != null && ttsReady) {
             tts.stop();
@@ -317,7 +324,7 @@ public class AnnouncementQueueManager {
 
     private synchronized void processNext() {
         if (!ttsReady || isSpeaking || queue.isEmpty()) {
-            if (!isSpeaking && queue.isEmpty()) {
+            if (!isSpeaking && queue.isEmpty() && activeCallRingtone == null) {
                 abandonAudioFocus();
                 restoreVolumeIfNeeded();
                 releaseWakeLock();
@@ -414,10 +421,21 @@ public class AnnouncementQueueManager {
             emitHistoryAdded();
         }
         emitStateChanged();
+        if (finished != null && "call".equals(finished.mode)) {
+            synchronized (this) {
+                if (queue.isEmpty()) {
+                    abandonAudioFocus();
+                }
+            }
+            if (success) {
+                playSilentCallRingIfNeeded();
+            }
+        }
         mainHandler.postDelayed(this::processNext, Math.max(0, pauseMs));
     }
 
     private synchronized void drainWithStatus(String status, String errorCode) {
+        stopCallRing();
         if (tts != null && ttsReady) {
             tts.stop();
         }
@@ -467,13 +485,64 @@ public class AnnouncementQueueManager {
                     .setAudioAttributes(attrs)
                     .setOnAudioFocusChangeListener(focusChange -> {
                         if (focusChange == AudioManager.AUDIOFOCUS_LOSS
-                                || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                                || (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && !isCallSpeaking())) {
                             stopCurrent();
                         }
                     })
                     .build();
         }
         return audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    private synchronized boolean isCallSpeaking() {
+        for (QueueItem item : activeUtterances.values()) {
+            if ("call".equals(item.mode)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private synchronized void playSilentCallRingIfNeeded() {
+        if (DeviceStateHelper.isInActiveCall(appContext)) return;
+        String ringer = DeviceStateHelper.getRingerMode(appContext);
+        String dnd = DeviceStateHelper.getDndMode(appContext);
+        boolean systemRingMuted = !"normal".equals(ringer) || (!"off".equals(dnd) && !"unknown".equals(dnd));
+        if (!systemRingMuted) return;
+
+        try {
+            stopCallRing();
+            Uri ringUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            if (ringUri == null) return;
+            Ringtone ringtone = RingtoneManager.getRingtone(appContext, ringUri);
+            if (ringtone == null) return;
+            ringtone.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build());
+            activeCallRingtone = ringtone;
+            ringtone.play();
+            mainHandler.postDelayed(stopRingRunnable, 2500L);
+        } catch (Exception ignored) {
+            stopCallRing();
+        }
+    }
+
+    private synchronized void stopCallRing() {
+        mainHandler.removeCallbacks(stopRingRunnable);
+        if (activeCallRingtone != null) {
+            try {
+                if (activeCallRingtone.isPlaying()) {
+                    activeCallRingtone.stop();
+                }
+            } catch (Exception ignored) {
+            } finally {
+                activeCallRingtone = null;
+            }
+            if (!isSpeaking && queue.isEmpty()) {
+                restoreVolumeIfNeeded();
+            }
+        }
     }
 
     private void abandonAudioFocus() {
