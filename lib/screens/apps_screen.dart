@@ -289,7 +289,7 @@ class _AppsScreenState extends State<AppsScreen> {
                             color: NotifyTheme.textMuted,
                           ),
                         ),
-                        trailing: _MinimalToggle(
+                        trailing: Switch(
                           value: app.isEnabled,
                           onChanged: (val) => _toggleApp(app, val),
                         ),
@@ -357,54 +357,6 @@ class _FilterPill extends StatelessWidget {
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: selected ? NotifyTheme.creamInk : NotifyTheme.textPrimary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MinimalToggle extends StatelessWidget {
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _MinimalToggle({
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          width: 40,
-          height: 22,
-          padding: const EdgeInsets.all(2.5),
-          decoration: BoxDecoration(
-            color: value ? NotifyTheme.coral : NotifyTheme.surfaceElevated,
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: value ? NotifyTheme.coral : NotifyTheme.borderDark,
-            ),
-          ),
-          child: AnimatedAlign(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 15,
-              height: 15,
-              decoration: BoxDecoration(
-                color: value ? Colors.white : NotifyTheme.textMuted,
-                shape: BoxShape.circle,
-              ),
             ),
           ),
         ),

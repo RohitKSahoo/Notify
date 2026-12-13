@@ -299,6 +299,33 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 ),
               ),
             ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  'made by ',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: NotifyTheme.textMuted,
+                  ),
+                ),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => NativeBridge.instance
+                      .openUrl('https://github.com/RohitKSahoo'),
+                  child: const Text(
+                    'rohitksahoo',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: NotifyTheme.coral,
+                      decoration: TextDecoration.underline,
+                      decorationColor: NotifyTheme.coral,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
