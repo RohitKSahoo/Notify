@@ -231,4 +231,20 @@ public class NotificationFilterTest {
         assertTrue(restored.announceCalls);
         assertFalse(restored.announceCallerName);
     }
+
+    @Test
+    public void resolveConversationTitleHandlesInstagramAccountVsGroupChats() {
+        // Multi-account DM (e.g. Instagram): isGroupFlag=false, convTitle=own account, sender=other user
+        assertEquals("Rahul",
+                NotificationContentExtractor.resolveConversationTitle(
+                        false, "my_ig_account", "Rahul", "Rahul"));
+        // 1-on-1 DM when sender is missing falls back to extraTitle before convTitle
+        assertEquals("Rahul",
+                NotificationContentExtractor.resolveConversationTitle(
+                        false, "my_ig_account", "", "Rahul"));
+        // Group chat (isGroupFlag=true) uses group conversation title
+        assertEquals("College Friends",
+                NotificationContentExtractor.resolveConversationTitle(
+                        true, "College Friends", "Rahul", "College Friends"));
+    }
 }

@@ -72,15 +72,19 @@ public final class NotificationContentExtractor {
         String safeConv = convTitle == null ? "" : convTitle.trim();
         String safeSender = sender == null ? "" : sender.trim();
         String safeExtra = extraTitle == null ? "" : extraTitle.trim();
-        boolean isGroup = isGroupFlag || (!safeConv.isEmpty() && !safeConv.equals(safeSender));
+        boolean isGroup = isGroupFlag
+                || (!safeConv.isEmpty()
+                        && !safeSender.isEmpty()
+                        && !safeConv.equals(safeSender)
+                        && !safeSender.equals(safeExtra));
         if (isGroup) {
             if (!safeConv.isEmpty()) return safeConv;
             if (!safeExtra.isEmpty()) return safeExtra;
             return safeSender;
         }
         if (!safeSender.isEmpty()) return safeSender;
-        if (!safeConv.isEmpty()) return safeConv;
-        return safeExtra;
+        if (!safeExtra.isEmpty()) return safeExtra;
+        return safeConv;
     }
 
     private static String extractSender(Bundle msgBundle) {
