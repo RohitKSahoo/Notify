@@ -484,11 +484,13 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ),
           ),
-          SliverFillRemaining(
-            hasScrollBody: false,
+          SliverToBoxAdapter(
             child: SlideTransition(
               position: _summarySlide,
               child: Container(
+              constraints: BoxConstraints(
+                minHeight: MediaQuery.sizeOf(context).height * 0.45,
+              ),
               decoration: const BoxDecoration(
                 color: NotifyTheme.cream,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
