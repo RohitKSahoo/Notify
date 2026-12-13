@@ -1,0 +1,405 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+class SystemStatus {
+  final bool notificationListenerEnabled;
+  final bool dndPolicyAccessGranted;
+  final bool ignoringBatteryOptimizations;
+  final bool postNotificationsGranted;
+  final bool callScreeningRoleGranted;
+  final bool readPhoneStateGranted;
+  final bool readContactsGranted;
+  final String ringerMode;
+  final String dndMode;
+  final String audioRoute;
+  final int mediaVolumePercent;
+  final int enabledAppCount;
+  final bool isSpeaking;
+  final int queueSize;
+  final bool ttsReady;
+  final Map<String, int> diagnostics;
+
+  const SystemStatus({
+    required this.notificationListenerEnabled,
+    required this.dndPolicyAccessGranted,
+    required this.ignoringBatteryOptimizations,
+    this.postNotificationsGranted = true,
+    this.callScreeningRoleGranted = false,
+    this.readPhoneStateGranted = false,
+    this.readContactsGranted = false,
+    required this.ringerMode,
+    required this.dndMode,
+    required this.audioRoute,
+    required this.mediaVolumePercent,
+    required this.enabledAppCount,
+    required this.isSpeaking,
+    required this.queueSize,
+    this.ttsReady = true,
+    this.diagnostics = const {},
+  });
+
+  factory SystemStatus.empty() => const SystemStatus(
+        notificationListenerEnabled: false,
+        dndPolicyAccessGranted: false,
+        ignoringBatteryOptimizations: false,
+        ringerMode: 'normal',
+        dndMode: 'off',
+        audioRoute: 'speaker',
+        mediaVolumePercent: 50,
+        enabledAppCount: 0,
+        isSpeaking: false,
+        queueSize: 0,
+      );
+
+  factory SystemStatus.fromMap(Map<dynamic, dynamic> map) {
+    return SystemStatus(
+      notificationListenerEnabled: map['notificationListenerEnabled'] == true,
+      dndPolicyAccessGranted: map['dndPolicyAccessGranted'] == true,
+      ignoringBatteryOptimizations: map['ignoringBatteryOptimizations'] == true,
+      postNotificationsGranted: map['postNotificationsGranted'] != false,
+      callScreeningRoleGranted: map['callScreeningRoleGranted'] == true,
+      readPhoneStateGranted: map['readPhoneStateGranted'] == true,
+      readContactsGranted: map['readContactsGranted'] == true,
+      ringerMode: (map['ringerMode'] as String?) ?? 'normal',
+      dndMode: (map['dndMode'] as String?) ?? 'off',
+      audioRoute: (map['audioRoute'] as String?) ?? 'speaker',
+      mediaVolumePercent: (map['mediaVolumePercent'] as num?)?.toInt() ?? 0,
+      enabledAppCount: (map['enabledAppCount'] as num?)?.toInt() ?? 0,
+      isSpeaking: map['isSpeaking'] == true,
+      queueSize: (map['queueSize'] as num?)?.toInt() ?? 0,
+      ttsReady: map['ttsReady'] != false,
+      diagnostics: (map['diagnostics'] as Map<dynamic, dynamic>?)?.map(
+            (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+          ) ??
+          const {},
+    );
+  }
+}
+
+class GlobalSettings {
+  final bool masterEnabled;
+  final bool isPaused;
+  final bool announceInSilent;
+  final bool announceInDnd;
+  final String defaultAnnouncementMode;
+  final String speechLanguage;
+  final double speechRate;
+  final double speechPitch;
+  final int maximumTextLength;
+  final String bluetoothPreference;
+  final int duplicateFilterDuration;
+  final bool contentHistoryEnabled;
+  final bool onboardingCompleted;
+  final int pauseBetweenMs;
+  final bool autoVolumeWhenMuted;
+  final bool announceCalls;
+  final bool announceCallerName;
+  final bool onlyWhenLocked;
+  final bool keepAliveEnabled;
+
+  const GlobalSettings({
+    this.masterEnabled = true,
+    this.isPaused = false,
+    this.announceInSilent = true,
+    this.announceInDnd = true,
+    this.defaultAnnouncementMode = 'app_title',
+    this.speechLanguage = 'en-US',
+    this.speechRate = 1.0,
+    this.speechPitch = 1.0,
+    this.maximumTextLength = 180,
+    this.bluetoothPreference = 'any',
+    this.duplicateFilterDuration = 10,
+    this.contentHistoryEnabled = false,
+    this.onboardingCompleted = false,
+    this.pauseBetweenMs = 400,
+    this.autoVolumeWhenMuted = false,
+    this.announceCalls = false,
+    this.announceCallerName = true,
+    this.onlyWhenLocked = true,
+    this.keepAliveEnabled = true,
+  });
+
+  factory GlobalSettings.fromMap(Map<dynamic, dynamic> map) {
+    return GlobalSettings(
+      masterEnabled: map['masterEnabled'] != false,
+      isPaused: map['isPaused'] == true,
+      announceInSilent: map['announceInSilent'] != false,
+      announceInDnd: map['announceInDnd'] != false,
+      defaultAnnouncementMode:
+          (map['defaultAnnouncementMode'] as String?) ?? 'app_title',
+      speechLanguage: (map['speechLanguage'] as String?) ?? 'en-US',
+      speechRate: (map['speechRate'] as num?)?.toDouble() ?? 1.0,
+      speechPitch: (map['speechPitch'] as num?)?.toDouble() ?? 1.0,
+      maximumTextLength: (map['maximumTextLength'] as num?)?.toInt() ?? 180,
+      bluetoothPreference: (map['bluetoothPreference'] as String?) ?? 'any',
+      duplicateFilterDuration:
+          (map['duplicateFilterDuration'] as num?)?.toInt() ?? 10,
+      contentHistoryEnabled: map['contentHistoryEnabled'] == true,
+      onboardingCompleted: map['onboardingCompleted'] == true,
+      pauseBetweenMs: (map['pauseBetweenMs'] as num?)?.toInt() ?? 400,
+      autoVolumeWhenMuted: map['autoVolumeWhenMuted'] == true,
+      announceCalls: map['announceCalls'] == true,
+      announceCallerName: map['announceCallerName'] != false,
+      onlyWhenLocked: map['onlyWhenLocked'] != false,
+      keepAliveEnabled: map['keepAliveEnabled'] != false,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'masterEnabled': masterEnabled,
+        'isPaused': isPaused,
+        'announceInSilent': announceInSilent,
+        'announceInDnd': announceInDnd,
+        'defaultAnnouncementMode': defaultAnnouncementMode,
+        'speechLanguage': speechLanguage,
+        'speechRate': speechRate,
+        'speechPitch': speechPitch,
+        'maximumTextLength': maximumTextLength,
+        'bluetoothPreference': bluetoothPreference,
+        'duplicateFilterDuration': duplicateFilterDuration,
+        'contentHistoryEnabled': contentHistoryEnabled,
+        'onboardingCompleted': onboardingCompleted,
+        'pauseBetweenMs': pauseBetweenMs,
+        'autoVolumeWhenMuted': autoVolumeWhenMuted,
+        'announceCalls': announceCalls,
+        'announceCallerName': announceCallerName,
+        'onlyWhenLocked': onlyWhenLocked,
+        'keepAliveEnabled': keepAliveEnabled,
+      };
+
+  GlobalSettings copyWith({
+    bool? masterEnabled,
+    bool? isPaused,
+    bool? announceInSilent,
+    bool? announceInDnd,
+    String? defaultAnnouncementMode,
+    String? speechLanguage,
+    double? speechRate,
+    double? speechPitch,
+    int? maximumTextLength,
+    String? bluetoothPreference,
+    int? duplicateFilterDuration,
+    bool? contentHistoryEnabled,
+    bool? onboardingCompleted,
+    int? pauseBetweenMs,
+    bool? autoVolumeWhenMuted,
+    bool? announceCalls,
+    bool? announceCallerName,
+    bool? onlyWhenLocked,
+    bool? keepAliveEnabled,
+  }) {
+    return GlobalSettings(
+      masterEnabled: masterEnabled ?? this.masterEnabled,
+      isPaused: isPaused ?? this.isPaused,
+      announceInSilent: announceInSilent ?? this.announceInSilent,
+      announceInDnd: announceInDnd ?? this.announceInDnd,
+      defaultAnnouncementMode:
+          defaultAnnouncementMode ?? this.defaultAnnouncementMode,
+      speechLanguage: speechLanguage ?? this.speechLanguage,
+      speechRate: speechRate ?? this.speechRate,
+      speechPitch: speechPitch ?? this.speechPitch,
+      maximumTextLength: maximumTextLength ?? this.maximumTextLength,
+      bluetoothPreference: bluetoothPreference ?? this.bluetoothPreference,
+      duplicateFilterDuration:
+          duplicateFilterDuration ?? this.duplicateFilterDuration,
+      contentHistoryEnabled:
+          contentHistoryEnabled ?? this.contentHistoryEnabled,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      pauseBetweenMs: pauseBetweenMs ?? this.pauseBetweenMs,
+      autoVolumeWhenMuted: autoVolumeWhenMuted ?? this.autoVolumeWhenMuted,
+      announceCalls: announceCalls ?? this.announceCalls,
+      announceCallerName: announceCallerName ?? this.announceCallerName,
+      onlyWhenLocked: onlyWhenLocked ?? this.onlyWhenLocked,
+      keepAliveEnabled: keepAliveEnabled ?? this.keepAliveEnabled,
+    );
+  }
+}
+
+class AppConfig {
+  final String packageName;
+  final String applicationName;
+  final bool isEnabled;
+  final String announcementMode;
+  final bool priority;
+  final int maxLength;
+  final String excludedCategories;
+  final double speechRate;
+  final double speechPitch;
+  final Uint8List? iconBytes;
+
+  const AppConfig({
+    required this.packageName,
+    required this.applicationName,
+    required this.isEnabled,
+    required this.announcementMode,
+    required this.priority,
+    required this.maxLength,
+    required this.excludedCategories,
+    this.speechRate = 0.0,
+    this.speechPitch = 0.0,
+    this.iconBytes,
+  });
+
+  factory AppConfig.fromMap(Map<dynamic, dynamic> map) {
+    final iconBase64 = map['iconBase64'] as String? ?? '';
+    Uint8List? bytes;
+    if (iconBase64.isNotEmpty) {
+      try {
+        bytes = base64Decode(iconBase64);
+      } catch (_) {}
+    }
+    return AppConfig(
+      packageName: map['packageName'] as String? ?? '',
+      applicationName: map['applicationName'] as String? ?? '',
+      isEnabled: map['isEnabled'] == true,
+      announcementMode: map['announcementMode'] as String? ?? 'default',
+      priority: map['priority'] == true,
+      maxLength: (map['maxLength'] as num?)?.toInt() ?? 0,
+      excludedCategories: map['excludedCategories'] as String? ?? '',
+      speechRate: (map['speechRate'] as num?)?.toDouble() ?? 0.0,
+      speechPitch: (map['speechPitch'] as num?)?.toDouble() ?? 0.0,
+      iconBytes: bytes,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'packageName': packageName,
+        'applicationName': applicationName,
+        'isEnabled': isEnabled,
+        'announcementMode': announcementMode,
+        'priority': priority,
+        'maxLength': maxLength,
+        'excludedCategories': excludedCategories,
+        'speechRate': speechRate,
+        'speechPitch': speechPitch,
+      };
+
+  AppConfig copyWith({
+    bool? isEnabled,
+    String? announcementMode,
+    bool? priority,
+    int? maxLength,
+    String? excludedCategories,
+    double? speechRate,
+    double? speechPitch,
+  }) {
+    return AppConfig(
+      packageName: packageName,
+      applicationName: applicationName,
+      isEnabled: isEnabled ?? this.isEnabled,
+      announcementMode: announcementMode ?? this.announcementMode,
+      priority: priority ?? this.priority,
+      maxLength: maxLength ?? this.maxLength,
+      excludedCategories: excludedCategories ?? this.excludedCategories,
+      speechRate: speechRate ?? this.speechRate,
+      speechPitch: speechPitch ?? this.speechPitch,
+      iconBytes: iconBytes,
+    );
+  }
+}
+
+class ScheduleRule {
+  final int id;
+  final String name;
+  final int startMinutes;
+  final int endMinutes;
+  final String daysOfWeek;
+  final bool isEnabled;
+  final String packageName;
+
+  const ScheduleRule({
+    required this.id,
+    required this.name,
+    required this.startMinutes,
+    required this.endMinutes,
+    required this.daysOfWeek,
+    required this.isEnabled,
+    this.packageName = '',
+  });
+
+  factory ScheduleRule.fromMap(Map<dynamic, dynamic> map) {
+    return ScheduleRule(
+      id: (map['id'] as num?)?.toInt() ?? 0,
+      name: map['name'] as String? ?? 'Schedule',
+      startMinutes: (map['startMinutes'] as num?)?.toInt() ?? 480,
+      endMinutes: (map['endMinutes'] as num?)?.toInt() ?? 1020,
+      daysOfWeek: map['daysOfWeek'] as String? ?? '1,2,3,4,5,6,7',
+      isEnabled: map['isEnabled'] != false,
+      packageName: map['packageName'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'startMinutes': startMinutes,
+        'endMinutes': endMinutes,
+        'daysOfWeek': daysOfWeek,
+        'isEnabled': isEnabled,
+        'packageName': packageName,
+      };
+}
+
+class AnnouncementRecord {
+  final int id;
+  final String packageName;
+  final String applicationName;
+  final int timestamp;
+  final String announcementMode;
+  final String status;
+  final String errorCode;
+  final String? spokenText;
+
+  const AnnouncementRecord({
+    required this.id,
+    required this.packageName,
+    required this.applicationName,
+    required this.timestamp,
+    required this.announcementMode,
+    required this.status,
+    required this.errorCode,
+    this.spokenText,
+  });
+
+  factory AnnouncementRecord.fromMap(Map<dynamic, dynamic> map) {
+    return AnnouncementRecord(
+      id: (map['id'] as num?)?.toInt() ?? 0,
+      packageName: map['packageName'] as String? ?? '',
+      applicationName: map['applicationName'] as String? ?? '',
+      timestamp: (map['timestamp'] as num?)?.toInt() ?? 0,
+      announcementMode: map['announcementMode'] as String? ?? '',
+      status: map['status'] as String? ?? '',
+      errorCode: map['errorCode'] as String? ?? '',
+      spokenText: map['spokenText'] as String?,
+    );
+  }
+}
+
+String formatAnnouncementModeLabel(String mode) {
+  switch (mode) {
+    case 'default':
+      return 'Default';
+    case 'app_only':
+      return 'App Name Only';
+    case 'app_title':
+      return 'App + Title';
+    case 'full':
+      return 'Full Content';
+    case 'disabled':
+      return 'Disabled';
+    case 'test':
+      return 'Test';
+    case 'call':
+      return 'Incoming Call';
+    default:
+      return mode;
+  }
+}
+
+String formatMinutesOfDay(int minutes) {
+  final h = (minutes ~/ 60) % 24;
+  final m = minutes % 60;
+  final period = h >= 12 ? 'PM' : 'AM';
+  final h12 = h == 0 ? 12 : (h > 12 ? h - 12 : h);
+  return '$h12:${m.toString().padLeft(2, '0')} $period';
+}
