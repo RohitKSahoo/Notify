@@ -610,7 +610,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Report a Bug'),
+          subtitle: const Text(
+            'Opens GitHub Issues with pre-filled non-PII device diagnostics.',
+          ),
+          trailing: TextButton.icon(
+            onPressed: _reportBug,
+            icon: const Icon(Icons.bug_report_outlined, size: 18),
+            label: const Text('Report'),
+          ),
+        ),
       ],
     );
+  }
+
+  Future<void> _reportBug() async {
+    final diag = _status.diagnostics;
+    final body = [
+      '### Describe the bug',
+      '',
+      '### Steps to reproduce',
+      '1. ',
+      '2. ',
+      '',
+      '### Expected behaviour',
+      '',
+      '---',
+      '**Diagnostics (no notification content or PII):**',
+      '- App Version: ${_status.appVersion}',
+      '- Device: ${_status.deviceInfo}',
+      '- Listener Enabled: ${_status.notificationListenerEnabled}',
+      '- DND Policy Granted: ${_status.dndPolicyAccessGranted}',
+      '- Battery Unrestricted: ${_status.ignoringBatteryOptimizations}',
+      '- TTS Ready: ${_status.ttsReady}',
+      '- Only When Locked: ${_settings.onlyWhenLocked}',
+      '- Keep Alive Enabled: ${_settings.keepAliveEnabled}',
+      '- Counters: detected=${diag['detected'] ?? 0}, spoken=${diag['spoken'] ?? 0}, filtered=${diag['filtered'] ?? 0}, ttsErrors=${diag['ttsErrors'] ?? 0}',
+    ].join('\n');
+
+    final uri = Uri.https('github.com', '/RohitKSahoo/Notify/issues/new', {
+      'title': '[Bug] ',
+      'body': body,
+    });
+    await NativeBridge.instance.openUrl(uri.toString());
   }
 }

@@ -60,6 +60,8 @@ void main() {
           return <dynamic>[];
         case 'getAvailableLanguages':
           return ['en-US'];
+        case 'consumeDashboardIntro':
+          return true;
         default:
           return null;
       }
@@ -88,8 +90,10 @@ void main() {
   testWidgets('renders Dashboard, Apps, History, and Settings tabs',
       (WidgetTester tester) async {
     await tester.pumpWidget(const NotifyVoiceApp());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump(const Duration(milliseconds: 1800));
 
     expect(find.text('Notify.'), findsOneWidget);
     expect(find.text('Announcements Enabled'), findsOneWidget);
@@ -138,6 +142,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('OEM Autostart & App Battery'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Report a Bug'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Report a Bug'), findsOneWidget);
 
     await tester.tap(find.text('Automation'));
     await tester.pump();

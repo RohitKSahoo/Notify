@@ -18,6 +18,8 @@ class SystemStatus {
   final int queueSize;
   final bool ttsReady;
   final Map<String, int> diagnostics;
+  final String deviceInfo;
+  final String appVersion;
 
   const SystemStatus({
     required this.notificationListenerEnabled,
@@ -36,6 +38,8 @@ class SystemStatus {
     required this.queueSize,
     this.ttsReady = true,
     this.diagnostics = const {},
+    this.deviceInfo = 'Android',
+    this.appVersion = '1.0.0',
   });
 
   factory SystemStatus.empty() => const SystemStatus(
@@ -72,6 +76,8 @@ class SystemStatus {
             (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
           ) ??
           const {},
+      deviceInfo: (map['deviceInfo'] as String?) ?? 'Android',
+      appVersion: (map['appVersion'] as String?) ?? '1.0.0',
     );
   }
 }

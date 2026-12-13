@@ -17,24 +17,72 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   SystemStatus _status = SystemStatus.empty();
   GlobalSettings _settings = const GlobalSettings();
   List<AnnouncementRecord> _recent = [];
   Map<String, Uint8List> _appIcons = {};
   StreamSubscription<Map<dynamic, dynamic>>? _sub;
   bool _loading = true;
+  bool _introChecked = false;
+
+  late final AnimationController _introCtrl;
+  late final Animation<Offset> _cardSlide;
+  late final Animation<double> _cardFade;
+  late final Animation<double> _orbBloom;
+  late final Animation<Offset> _stripSlide;
+  late final Animation<double> _stripFade;
+  late final Animation<Offset> _summarySlide;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _introCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1650),
+    );
+    _cardSlide = Tween<Offset>(
+      begin: const Offset(0, 0.85),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _introCtrl,
+      curve: const Interval(0.0, 0.42, curve: Curves.easeOutCubic),
+    ));
+    _cardFade = CurvedAnimation(
+      parent: _introCtrl,
+      curve: const Interval(0.0, 0.16, curve: Curves.easeOut),
+    );
+    _orbBloom = CurvedAnimation(
+      parent: _introCtrl,
+      curve: const Interval(0.28, 0.68, curve: Curves.easeOutCubic),
+    );
+    _stripSlide = Tween<Offset>(
+      begin: const Offset(0, -1.0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _introCtrl,
+      curve: const Interval(0.42, 0.72, curve: Curves.easeOutCubic),
+    ));
+    _stripFade = CurvedAnimation(
+      parent: _introCtrl,
+      curve: const Interval(0.42, 0.62, curve: Curves.easeOut),
+    );
+    _summarySlide = Tween<Offset>(
+      begin: const Offset(0, 0.65),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _introCtrl,
+      curve: const Interval(0.45, 0.92, curve: Curves.easeOutCubic),
+    ));
+
     _loadAll();
     _sub = NativeBridge.instance.events.listen((_) => _loadAll());
   }
 
   @override
   void dispose() {
+    _introCtrl.dispose();
     _sub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -68,6 +116,17 @@ class _DashboardScreenState extends State<DashboardScreen>
       _recent = results[2] as List<AnnouncementRecord>;
       _loading = false;
     });
+
+    if (!_introChecked) {
+      _introChecked = true;
+      final playIntro = await NativeBridge.instance.consumeDashboardIntro();
+      if (!mounted) return;
+      if (playIntro) {
+        _introCtrl.forward(from: 0.0);
+      } else {
+        _introCtrl.value = 1.0;
+      }
+    }
   }
 
   Future<void> _updateSettings(GlobalSettings updated) async {
@@ -288,9 +347,11 @@ class _DashboardScreenState extends State<DashboardScreen>
                         ),
                       ),
                     ),
-                  StaggeredEntrance(
-                    index: 1,
-                    child: Card(
+                  FadeTransition(
+                    opacity: _cardFade,
+                    child: SlideTransition(
+                      position: _cardSlide,
+                      child: Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -317,13 +378,17 @@ class _DashboardScreenState extends State<DashboardScreen>
                               ),
                             ),
                             const SizedBox(height: 8),
-                            VoiceWaveformOrb(
-                              isActive: _settings.masterEnabled,
-                              isPaused: _settings.isPaused,
-                              isSpeaking: _status.isSpeaking,
-                              primaryCount: spoken,
-                              primaryLabel: 'spoken',
-                              ratio: ratio,
+                            AnimatedBuilder(
+                              animation: _orbBloom,
+                              builder: (context, _) => VoiceWaveformOrb(
+                                isActive: _settings.masterEnabled,
+                                isPaused: _settings.isPaused,
+                                isSpeaking: _status.isSpeaking,
+                                primaryCount: spoken,
+                                primaryLabel: 'spoken',
+                                ratio: ratio,
+                                bloomProgress: _orbBloom.value,
+                              ),
                             ),
                             if (_settings.masterEnabled) ...[
                               AnimatedSize(
@@ -368,10 +433,14 @@ class _DashboardScreenState extends State<DashboardScreen>
                       ),
                     ),
                   ),
+                ),
                   const SizedBox(height: 18),
-                  StaggeredEntrance(
-                    index: 2,
-                    child: Row(
+                  ClipRect(
+                    child: FadeTransition(
+                      opacity: _stripFade,
+                      child: SlideTransition(
+                        position: _stripSlide,
+                        child: Row(
                       children: [
                         Expanded(
                           child: _InlineStatusItem(
@@ -410,6 +479,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                           ),
                         ),
                       ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -418,7 +489,9 @@ class _DashboardScreenState extends State<DashboardScreen>
           ),
           SliverFillRemaining(
             hasScrollBody: false,
-            child: Container(
+            child: SlideTransition(
+              position: _summarySlide,
+              child: Container(
               decoration: const BoxDecoration(
                 color: NotifyTheme.cream,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -535,6 +608,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                     }),
                 ],
               ),
+            ),
             ),
           ),
         ],

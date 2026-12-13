@@ -40,6 +40,15 @@ class NativeBridge {
     await _method.invokeMethod('openOemAutostartSettings');
   }
 
+  Future<void> openUrl(String url) async {
+    await _method.invokeMethod('openUrl', {'url': url});
+  }
+
+  Future<bool> consumeDashboardIntro() async {
+    final res = await _method.invokeMethod<bool>('consumeDashboardIntro');
+    return res == true;
+  }
+
   Future<void> requestPostNotificationsPermission() async {
     await _method.invokeMethod('requestPostNotificationsPermission');
   }

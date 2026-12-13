@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -121,6 +123,26 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
                     }
                 }
                 result.success(true);
+                break;
+            }
+
+            case "openUrl": {
+                String url = call.argument("url");
+                if (url != null && !url.isEmpty()) {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    openSettingsIntent(intent);
+                }
+                result.success(true);
+                break;
+            }
+
+            case "consumeDashboardIntro": {
+                SharedPreferences prefs = context.getSharedPreferences("notify_ui_prefs", Context.MODE_PRIVATE);
+                boolean played = prefs.getBoolean("dashboard_intro_played", false);
+                if (!played) {
+                    prefs.edit().putBoolean("dashboard_intro_played", true).apply();
+                }
+                result.success(!played);
                 break;
             }
 
@@ -308,7 +330,18 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
         status.put("queueSize", queueManager.getQueueSize());
         status.put("ttsReady", queueManager.isTtsReady());
         status.put("diagnostics", DiagnosticsStore.snapshot(context));
+        status.put("deviceInfo", Build.MANUFACTURER + " " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + ")");
+        status.put("appVersion", resolveAppVersion());
         return status;
+    }
+
+    private String resolveAppVersion() {
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            return info.versionName != null ? info.versionName : "1.0.0";
+        } catch (Exception e) {
+            return "1.0.0";
+        }
     }
 
     private void openSettingsIntent(Intent intent) {

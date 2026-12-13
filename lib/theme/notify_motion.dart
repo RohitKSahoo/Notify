@@ -133,6 +133,7 @@ class VoiceWaveformOrb extends StatefulWidget {
   final String primaryLabel;
   final double ratio;
   final double size;
+  final double bloomProgress;
 
   const VoiceWaveformOrb({
     super.key,
@@ -143,6 +144,7 @@ class VoiceWaveformOrb extends StatefulWidget {
     required this.primaryLabel,
     this.ratio = 0.0,
     this.size = 168,
+    this.bloomProgress = 1.0,
   });
 
   @override
@@ -182,6 +184,7 @@ class _VoiceWaveformOrbState extends State<VoiceWaveformOrb>
               ratio: widget.ratio.clamp(0.0, 1.0),
               isActive: widget.isActive && !widget.isPaused,
               isSpeaking: widget.isSpeaking,
+              bloomProgress: widget.bloomProgress.clamp(0.0, 1.0),
             ),
             child: Center(
               child: Column(
@@ -227,12 +230,14 @@ class _DottedOrbPainter extends CustomPainter {
   final double ratio;
   final bool isActive;
   final bool isSpeaking;
+  final double bloomProgress;
 
   _DottedOrbPainter({
     required this.progress,
     required this.ratio,
     required this.isActive,
     required this.isSpeaking,
+    required this.bloomProgress,
   });
 
   @override
@@ -251,6 +256,10 @@ class _DottedOrbPainter extends CustomPainter {
       final radius = outerRadius - r * 7.5;
       // Ripple travels outward from inner ring (r = rings - 1) to outer ring (r = 0).
       final ringIndexFromCenter = (rings - 1) - r;
+      final ringStart = ringIndexFromCenter * 0.22;
+      final ringReveal = ((bloomProgress - ringStart) / 0.34).clamp(0.0, 1.0);
+      if (ringReveal <= 0.0) continue;
+
       final ringPulse = (isActive || isSpeaking)
           ? 0.5 + 0.5 * math.sin(wavePhase - ringIndexFromCenter * 1.15)
           : 0.0;
@@ -267,7 +276,7 @@ class _DottedOrbPainter extends CustomPainter {
         final waveScale = intensity > 0
             ? 0.9 + (isSpeaking ? 0.55 : 0.35) * intensity
             : 0.85;
-        final dotRadius = (intensity > 0 ? 2.1 : 1.65) * waveScale;
+        final dotRadius = (intensity > 0 ? 2.1 : 1.65) * waveScale * ringReveal;
         final offset = Offset(
           center.dx + radius * math.cos(angle),
           center.dy + radius * math.sin(angle),
@@ -279,10 +288,14 @@ class _DottedOrbPainter extends CustomPainter {
               NotifyTheme.borderDark,
               NotifyTheme.coral,
               intensity,
-            )!;
+            )!.withValues(alpha: ringReveal);
           canvas.drawCircle(offset, dotRadius, paint);
         } else {
-          canvas.drawCircle(offset, dotRadius, inactivePaint);
+          canvas.drawCircle(
+            offset,
+            dotRadius,
+            Paint()..color = inactivePaint.color.withValues(alpha: 0.55 * ringReveal),
+          );
         }
       }
     }
@@ -300,7 +313,8 @@ class _DottedOrbPainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.ratio != ratio ||
       oldDelegate.isActive != isActive ||
-      oldDelegate.isSpeaking != isSpeaking;
+      oldDelegate.isSpeaking != isSpeaking ||
+      oldDelegate.bloomProgress != bloomProgress;
 }
 
 /// Smooth slide + fade page route.
