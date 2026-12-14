@@ -22,6 +22,7 @@ public class GlobalSettings {
     public boolean onboardingCompleted = false;
     public int pauseBetweenMs = 400;
     public boolean autoVolumeWhenMuted = false;
+    public int autoVolumeLevel = 50;
     public boolean announceCalls = false;
     public boolean announceCallerName = true;
     public boolean onlyWhenLocked = true;
@@ -44,6 +45,7 @@ public class GlobalSettings {
         map.put("onboardingCompleted", onboardingCompleted);
         map.put("pauseBetweenMs", pauseBetweenMs);
         map.put("autoVolumeWhenMuted", autoVolumeWhenMuted);
+        map.put("autoVolumeLevel", autoVolumeLevel);
         map.put("announceCalls", announceCalls);
         map.put("announceCallerName", announceCallerName);
         map.put("onlyWhenLocked", onlyWhenLocked);
@@ -89,6 +91,10 @@ public class GlobalSettings {
         }
         if (map.containsKey("autoVolumeWhenMuted")) {
             s.autoVolumeWhenMuted = Boolean.TRUE.equals(map.get("autoVolumeWhenMuted"));
+        }
+        if (map.get("autoVolumeLevel") instanceof Number) {
+            int level = ((Number) map.get("autoVolumeLevel")).intValue();
+            s.autoVolumeLevel = Math.max(10, Math.min(100, level));
         }
         if (map.containsKey("announceCalls")) {
             s.announceCalls = Boolean.TRUE.equals(map.get("announceCalls"));

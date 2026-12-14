@@ -52,6 +52,7 @@ public class NotifyRepository {
                 s.onboardingCompleted = c.getInt(c.getColumnIndexOrThrow("onboarding_completed")) == 1;
                 s.pauseBetweenMs = c.getInt(c.getColumnIndexOrThrow("pause_between_ms"));
                 s.autoVolumeWhenMuted = c.getInt(c.getColumnIndexOrThrow("auto_volume_when_muted")) == 1;
+                s.autoVolumeLevel = c.getInt(c.getColumnIndexOrThrow("auto_volume_level"));
                 s.announceCalls = c.getInt(c.getColumnIndexOrThrow("announce_calls")) == 1;
                 s.announceCallerName = c.getInt(c.getColumnIndexOrThrow("announce_caller_name")) == 1;
                 s.onlyWhenLocked = c.getInt(c.getColumnIndexOrThrow("only_when_locked")) == 1;
@@ -79,6 +80,7 @@ public class NotifyRepository {
         cv.put("onboarding_completed", s.onboardingCompleted ? 1 : 0);
         cv.put("pause_between_ms", s.pauseBetweenMs);
         cv.put("auto_volume_when_muted", s.autoVolumeWhenMuted ? 1 : 0);
+        cv.put("auto_volume_level", s.autoVolumeLevel);
         cv.put("announce_calls", s.announceCalls ? 1 : 0);
         cv.put("announce_caller_name", s.announceCallerName ? 1 : 0);
         cv.put("only_when_locked", s.onlyWhenLocked ? 1 : 0);

@@ -98,6 +98,7 @@ class GlobalSettings {
   final bool onboardingCompleted;
   final int pauseBetweenMs;
   final bool autoVolumeWhenMuted;
+  final int autoVolumeLevel;
   final bool announceCalls;
   final bool announceCallerName;
   final bool onlyWhenLocked;
@@ -119,6 +120,7 @@ class GlobalSettings {
     this.onboardingCompleted = false,
     this.pauseBetweenMs = 400,
     this.autoVolumeWhenMuted = false,
+    this.autoVolumeLevel = 50,
     this.announceCalls = false,
     this.announceCallerName = true,
     this.onlyWhenLocked = true,
@@ -144,6 +146,8 @@ class GlobalSettings {
       onboardingCompleted: map['onboardingCompleted'] == true,
       pauseBetweenMs: (map['pauseBetweenMs'] as num?)?.toInt() ?? 400,
       autoVolumeWhenMuted: map['autoVolumeWhenMuted'] == true,
+      autoVolumeLevel:
+          ((map['autoVolumeLevel'] as num?)?.toInt() ?? 50).clamp(10, 100),
       announceCalls: map['announceCalls'] == true,
       announceCallerName: map['announceCallerName'] != false,
       onlyWhenLocked: map['onlyWhenLocked'] != false,
@@ -167,6 +171,7 @@ class GlobalSettings {
         'onboardingCompleted': onboardingCompleted,
         'pauseBetweenMs': pauseBetweenMs,
         'autoVolumeWhenMuted': autoVolumeWhenMuted,
+        'autoVolumeLevel': autoVolumeLevel,
         'announceCalls': announceCalls,
         'announceCallerName': announceCallerName,
         'onlyWhenLocked': onlyWhenLocked,
@@ -189,6 +194,7 @@ class GlobalSettings {
     bool? onboardingCompleted,
     int? pauseBetweenMs,
     bool? autoVolumeWhenMuted,
+    int? autoVolumeLevel,
     bool? announceCalls,
     bool? announceCallerName,
     bool? onlyWhenLocked,
@@ -213,6 +219,7 @@ class GlobalSettings {
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       pauseBetweenMs: pauseBetweenMs ?? this.pauseBetweenMs,
       autoVolumeWhenMuted: autoVolumeWhenMuted ?? this.autoVolumeWhenMuted,
+      autoVolumeLevel: autoVolumeLevel ?? this.autoVolumeLevel,
       announceCalls: announceCalls ?? this.announceCalls,
       announceCallerName: announceCallerName ?? this.announceCallerName,
       onlyWhenLocked: onlyWhenLocked ?? this.onlyWhenLocked,

@@ -221,6 +221,7 @@ public class NotificationFilterTest {
         s.onlyWhenLocked = false;
         s.keepAliveEnabled = false;
         s.autoVolumeWhenMuted = true;
+        s.autoVolumeLevel = 75;
         s.announceCalls = true;
         s.announceCallerName = false;
 
@@ -228,6 +229,7 @@ public class NotificationFilterTest {
         assertFalse(restored.onlyWhenLocked);
         assertFalse(restored.keepAliveEnabled);
         assertTrue(restored.autoVolumeWhenMuted);
+        assertEquals(75, restored.autoVolumeLevel);
         assertTrue(restored.announceCalls);
         assertFalse(restored.announceCallerName);
     }

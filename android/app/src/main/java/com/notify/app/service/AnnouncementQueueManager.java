@@ -335,7 +335,7 @@ public class AnnouncementQueueManager {
         GlobalSettings settings = repository.getGlobalSettings();
         if (DeviceStateHelper.getMediaVolumePercent(appContext) == 0) {
             if (settings.autoVolumeWhenMuted) {
-                raiseVolumeIfMuted();
+                raiseVolumeIfMuted(settings.autoVolumeLevel);
             } else {
                 QueueItem skipped = queue.pollFirst();
                 if (skipped != null && skipped.recordHistory) {
@@ -551,7 +551,7 @@ public class AnnouncementQueueManager {
         }
     }
 
-    private void raiseVolumeIfMuted() {
+    private void raiseVolumeIfMuted(int volumePercent) {
         if (audioManager == null) return;
         try {
             int current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
@@ -560,7 +560,8 @@ public class AnnouncementQueueManager {
                     savedVolumeToRestore = current;
                 }
                 int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-                int target = Math.max(1, Math.round(max * 0.5f));
+                float ratio = Math.max(0.1f, Math.min(1.0f, volumePercent / 100.0f));
+                int target = Math.max(1, Math.round(max * ratio));
                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
             }
         } catch (SecurityException ignored) {

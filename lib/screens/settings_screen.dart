@@ -342,13 +342,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Temporarily Raise Media Volume When Muted'),
-          subtitle: const Text(
-            'Raises media volume to 50% during announcements and restores it to 0 afterward.',
+          subtitle: Text(
+            'Raises media volume to ${_settings.autoVolumeLevel}% during announcements and restores it to 0 afterward.',
           ),
           value: _settings.autoVolumeWhenMuted,
           onChanged: (val) =>
               _update(_settings.copyWith(autoVolumeWhenMuted: val)),
         ),
+        if (_settings.autoVolumeWhenMuted) ...[
+          const SizedBox(height: 4),
+          Slider(
+            value: _settings.autoVolumeLevel.toDouble().clamp(10, 100),
+            min: 10,
+            max: 100,
+            divisions: 18,
+            onChanged: (v) => setState(
+              () => _settings = _settings.copyWith(autoVolumeLevel: v.round()),
+            ),
+            onChangeEnd: (v) =>
+                _update(_settings.copyWith(autoVolumeLevel: v.round())),
+          ),
+        ],
       ],
     );
   }

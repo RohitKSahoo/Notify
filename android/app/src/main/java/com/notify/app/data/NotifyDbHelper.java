@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper;
  */
 public class NotifyDbHelper extends SQLiteOpenHelper {
     public static final String DB_NAME = "notify.db";
-    private static final int DB_VERSION = 5;
+    private static final int DB_VERSION = 6;
 
     public NotifyDbHelper(Context context) {
         super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
@@ -49,6 +49,7 @@ public class NotifyDbHelper extends SQLiteOpenHelper {
                         "onboarding_completed INTEGER NOT NULL DEFAULT 0," +
                         "pause_between_ms INTEGER NOT NULL DEFAULT 400," +
                         "auto_volume_when_muted INTEGER NOT NULL DEFAULT 0," +
+                        "auto_volume_level INTEGER NOT NULL DEFAULT 50," +
                         "announce_calls INTEGER NOT NULL DEFAULT 0," +
                         "announce_caller_name INTEGER NOT NULL DEFAULT 1," +
                         "only_when_locked INTEGER NOT NULL DEFAULT 1," +
@@ -100,6 +101,9 @@ public class NotifyDbHelper extends SQLiteOpenHelper {
         if (oldVersion < 5) {
             db.execSQL("ALTER TABLE global_settings ADD COLUMN only_when_locked INTEGER NOT NULL DEFAULT 1");
             db.execSQL("ALTER TABLE global_settings ADD COLUMN keep_alive_enabled INTEGER NOT NULL DEFAULT 1");
+        }
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE global_settings ADD COLUMN auto_volume_level INTEGER NOT NULL DEFAULT 50");
         }
     }
 }
