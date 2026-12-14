@@ -375,16 +375,18 @@ class _DashboardScreenState extends State<DashboardScreen>
                               ),
                             ),
                             const SizedBox(height: 8),
-                            AnimatedBuilder(
-                              animation: _orbBloom,
-                              builder: (context, _) => VoiceWaveformOrb(
-                                isActive: _settings.masterEnabled,
-                                isPaused: _settings.isPaused,
-                                isSpeaking: _status.isSpeaking,
-                                primaryCount: spoken,
-                                primaryLabel: 'spoken',
-                                ratio: ratio,
-                                bloomProgress: _orbBloom.value,
+                            RepaintBoundary(
+                              child: AnimatedBuilder(
+                                animation: _orbBloom,
+                                builder: (context, _) => VoiceWaveformOrb(
+                                  isActive: _settings.masterEnabled,
+                                  isPaused: _settings.isPaused,
+                                  isSpeaking: _status.isSpeaking,
+                                  primaryCount: spoken,
+                                  primaryLabel: 'spoken',
+                                  ratio: ratio,
+                                  bloomProgress: _orbBloom.value,
+                                ),
                               ),
                             ),
                             if (_settings.masterEnabled) ...[
@@ -484,14 +486,17 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: SlideTransition(
-              position: _summarySlide,
-              child: Container(
-              constraints: BoxConstraints(
-                minHeight: MediaQuery.sizeOf(context).height * 0.45,
-              ),
-              decoration: const BoxDecoration(
+          SliverLayoutBuilder(
+            builder: (context, constraints) {
+              final remaining = (constraints.viewportMainAxisExtent -
+                      constraints.precedingScrollExtent)
+                  .clamp(0.0, double.infinity);
+              return SliverToBoxAdapter(
+                child: SlideTransition(
+                  position: _summarySlide,
+                  child: Container(
+                    constraints: BoxConstraints(minHeight: remaining),
+                    decoration: const BoxDecoration(
                 color: NotifyTheme.cream,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
@@ -609,6 +614,8 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ),
             ),
+          );
+            },
           ),
         ],
       ),
