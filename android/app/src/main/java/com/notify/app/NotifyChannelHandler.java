@@ -39,6 +39,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -60,6 +61,7 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
     private final AnnouncementQueueManager queueManager;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Map<String, String> iconCache = new ConcurrentHashMap<>();
     private EventChannel.EventSink eventSink;
 
     public NotifyChannelHandler(Activity activity, BinaryMessenger messenger) {
@@ -277,6 +279,12 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
                 result.success(queueManager.getAvailableLanguages());
                 break;
 
+            case "getAvailableVoices": {
+                String language = call.argument("language");
+                result.success(queueManager.getAvailableVoices(language));
+                break;
+            }
+
             case "requestPostNotificationsPermission":
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                         && !DeviceStateHelper.hasPostNotificationsPermission(context)) {
@@ -386,7 +394,12 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
             item.put("excludedCategories", rule != null ? rule.excludedCategories : "");
             item.put("speechRate", rule != null ? rule.speechRate : 0.0);
             item.put("speechPitch", rule != null ? rule.speechPitch : 0.0);
-            item.put("iconBase64", encodeIcon(info.loadIcon(pm)));
+            String encodedIcon = iconCache.get(pkg);
+            if (encodedIcon == null) {
+                encodedIcon = encodeIcon(info.loadIcon(pm));
+                iconCache.put(pkg, encodedIcon);
+            }
+            item.put("iconBase64", encodedIcon);
             apps.add(item);
         }
 

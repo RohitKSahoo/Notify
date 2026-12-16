@@ -60,6 +60,8 @@ void main() {
           return <dynamic>[];
         case 'getAvailableLanguages':
           return ['en-US'];
+        case 'getAvailableVoices':
+          return <dynamic>[];
         case 'consumeDashboardIntro':
           return true;
         default:

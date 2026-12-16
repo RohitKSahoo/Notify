@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'screens/apps_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/history_screen.dart';
@@ -63,19 +64,26 @@ class _RootGateState extends State<_RootGate> {
   @override
   Widget build(BuildContext context) {
     if (_onboardingCompleted == null) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.record_voice_over_rounded, size: 56),
-              SizedBox(height: 16),
-              Text(
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: SvgPicture.asset(
+                  'assets/icon/Notify.svg',
+                  width: 72,
+                  height: 72,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
                 'Notify',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
               ),
-              SizedBox(height: 16),
-              CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              const CircularProgressIndicator(),
             ],
           ),
         ),
@@ -166,24 +174,9 @@ class _HomeShellState extends State<HomeShell> {
           }
           return false;
         },
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 240),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeIn,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.02),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          ),
-          child: KeyedSubtree(
-            key: ValueKey<int>(_index),
-            child: pages[_index],
-          ),
+        child: IndexedStack(
+          index: _index,
+          children: pages,
         ),
       ),
       bottomNavigationBar: AnimatedSlide(
@@ -246,12 +239,12 @@ class _FloatingDock extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(28),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
               child: Container(
                 height: 68,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(
-                  color: NotifyTheme.surfaceDark.withValues(alpha: 0.78),
+                  color: NotifyTheme.surfaceDark.withValues(alpha: 0.86),
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(
                     color: NotifyTheme.borderDark.withValues(alpha: 0.85),

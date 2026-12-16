@@ -156,4 +156,17 @@ class NativeBridge {
     final list = await _method.invokeMethod<List<dynamic>>('getAvailableLanguages');
     return list?.map((e) => e.toString()).toList() ?? ['en-US'];
   }
+
+  Future<List<TtsVoiceOption>> getAvailableVoices({String? language}) async {
+    final list = await _method.invokeMethod<List<dynamic>>(
+      'getAvailableVoices',
+      {'language': language},
+    );
+    if (list == null) return [];
+    return list
+        .whereType<Map<dynamic, dynamic>>()
+        .map(TtsVoiceOption.fromMap)
+        .where((v) => v.name.isNotEmpty)
+        .toList();
+  }
 }

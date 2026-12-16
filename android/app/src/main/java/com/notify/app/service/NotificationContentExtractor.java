@@ -15,32 +15,57 @@ public final class NotificationContentExtractor {
     public static class ExtractedContent {
         public final String title;
         public final String text;
+        public final String subject;
+        public final boolean isSelfOnly;
 
         public ExtractedContent(String title, String text) {
+            this(title, text, "", false);
+        }
+
+        public ExtractedContent(String title, String text, String subject, boolean isSelfOnly) {
             this.title = title == null ? "" : title.trim();
             this.text = text == null ? "" : text.trim();
+            this.subject = subject == null ? "" : subject.trim();
+            this.isSelfOnly = isSelfOnly;
         }
     }
 
     public static ExtractedContent extract(Bundle extras) {
         if (extras == null) {
-            return new ExtractedContent("", "");
+            return new ExtractedContent("", "", "", false);
         }
 
-        // Try MessagingStyle first (WhatsApp, Telegram, Messages, etc.).
+        // Try MessagingStyle first (WhatsApp, Telegram, Instagram, Slack, Messages, etc.).
         Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (messages != null && messages.length > 0) {
-            Parcelable last = messages[messages.length - 1];
-            if (last instanceof Bundle) {
-                Bundle msgBundle = (Bundle) last;
-                String msgText = charSeq(msgBundle.getCharSequence("text"));
-                String sender = extractSender(msgBundle);
+            String selfKey = extractSelfKey(extras);
+            String selfName = extractSelfName(extras);
+            Bundle latestIncoming = null;
+            boolean sawAnyMessage = false;
+
+            for (int i = messages.length - 1; i >= 0; i--) {
+                if (!(messages[i] instanceof Bundle)) continue;
+                sawAnyMessage = true;
+                Bundle msgBundle = (Bundle) messages[i];
+                if (!isSelfMessage(msgBundle, selfKey, selfName)) {
+                    latestIncoming = msgBundle;
+                    break;
+                }
+            }
+
+            if (sawAnyMessage && latestIncoming == null) {
+                return new ExtractedContent("", "", "", true);
+            }
+
+            if (latestIncoming != null) {
+                String msgText = normalizeWhitespace(charSeq(latestIncoming.getCharSequence("text")));
+                String sender = extractSender(latestIncoming);
                 String convTitle = charSeq(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
                 String extraTitle = charSeq(extras.getCharSequence(Notification.EXTRA_TITLE));
                 boolean isGroupFlag = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false);
                 String resolvedTitle = resolveConversationTitle(isGroupFlag, convTitle, sender, extraTitle);
                 if (!msgText.isEmpty() || !resolvedTitle.isEmpty()) {
-                    return new ExtractedContent(resolvedTitle, msgText);
+                    return new ExtractedContent(resolvedTitle, msgText, "", false);
                 }
             }
         }
@@ -50,18 +75,96 @@ public final class NotificationContentExtractor {
             title = charSeq(extras.getCharSequence(Notification.EXTRA_SUB_TEXT));
         }
 
-        String text = charSeq(extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
-        if (text.isEmpty()) {
-            text = charSeq(extras.getCharSequence(Notification.EXTRA_TEXT));
-        }
-        if (text.isEmpty()) {
-            text = joinLines(extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES));
-        }
-        if (text.isEmpty()) {
-            text = charSeq(extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT));
+        String extraText = normalizeWhitespace(charSeq(extras.getCharSequence(Notification.EXTRA_TEXT)));
+        String bigText = normalizeWhitespace(charSeq(extras.getCharSequence(Notification.EXTRA_BIG_TEXT)));
+        CharSequence[] textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        String latestLine = lastLine(textLines);
+
+        String text;
+        if (!latestLine.isEmpty() && (extraText.isEmpty() || isGenericCountSummary(extraText))) {
+            text = latestLine;
+            if (isGenericCountSummary(title)) {
+                title = "";
+            }
+        } else if (!bigText.isEmpty()) {
+            text = bigText;
+        } else if (!extraText.isEmpty()) {
+            text = extraText;
+        } else if (!latestLine.isEmpty()) {
+            text = latestLine;
+        } else {
+            text = normalizeWhitespace(charSeq(extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)));
         }
 
-        return new ExtractedContent(title, text);
+        // For emails (BigTextStyle), EXTRA_TEXT holds the subject while EXTRA_BIG_TEXT holds the body.
+        String subject = !extraText.isEmpty() && !isGenericCountSummary(extraText) ? extraText : "";
+        return new ExtractedContent(title, text, subject, false);
+    }
+
+    static boolean isGenericCountSummary(String value) {
+        if (value == null) return false;
+        String lower = value.trim().toLowerCase();
+        return lower.matches("^\\d+\\s+new\\s+(message|messages|email|emails|chat|chats|notification|notifications)$");
+    }
+
+    static String normalizeWhitespace(String value) {
+        if (value == null) return "";
+        return value.replaceAll("\\s+", " ").trim();
+    }
+
+    private static String extractSelfKey(Bundle extras) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Object selfObj = extras.get(Notification.EXTRA_MESSAGING_PERSON);
+            if (selfObj instanceof Person) {
+                String key = ((Person) selfObj).getKey();
+                return key == null ? "" : key.trim();
+            }
+        }
+        return "";
+    }
+
+    private static String extractSelfName(Bundle extras) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Object selfObj = extras.get(Notification.EXTRA_MESSAGING_PERSON);
+            if (selfObj instanceof Person) {
+                CharSequence name = ((Person) selfObj).getName();
+                if (name != null && name.length() > 0) {
+                    return name.toString().trim();
+                }
+            }
+        }
+        @SuppressWarnings("deprecation")
+        String legacy = charSeq(extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME));
+        return legacy;
+    }
+
+    private static boolean isSelfMessage(Bundle msgBundle, String selfKey, String selfName) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Object personObj = msgBundle.get("sender_person");
+            if (personObj instanceof Person) {
+                Person p = (Person) personObj;
+                if (!selfKey.isEmpty() && selfKey.equals(p.getKey() == null ? "" : p.getKey().trim())) {
+                    return true;
+                }
+                CharSequence pName = p.getName();
+                if (!selfName.isEmpty() && pName != null && selfName.equalsIgnoreCase(pName.toString().trim())) {
+                    return true;
+                }
+            }
+        }
+        String sender = charSeq(msgBundle.getCharSequence("sender"));
+        return !selfName.isEmpty() && !sender.isEmpty() && selfName.equalsIgnoreCase(sender);
+    }
+
+    private static String lastLine(CharSequence[] lines) {
+        if (lines == null || lines.length == 0) return "";
+        for (int i = lines.length - 1; i >= 0; i--) {
+            if (lines[i] != null && lines[i].length() > 0) {
+                String trimmed = normalizeWhitespace(lines[i].toString());
+                if (!trimmed.isEmpty()) return trimmed;
+            }
+        }
+        return "";
     }
 
     static String resolveConversationTitle(

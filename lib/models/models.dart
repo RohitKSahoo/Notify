@@ -82,6 +82,32 @@ class SystemStatus {
   }
 }
 
+class TtsVoiceOption {
+  final String name;
+  final String locale;
+  final int quality;
+  final bool networkRequired;
+  final String label;
+
+  const TtsVoiceOption({
+    required this.name,
+    required this.locale,
+    required this.quality,
+    required this.networkRequired,
+    required this.label,
+  });
+
+  factory TtsVoiceOption.fromMap(Map<dynamic, dynamic> map) {
+    return TtsVoiceOption(
+      name: (map['name'] as String?) ?? '',
+      locale: (map['locale'] as String?) ?? '',
+      quality: (map['quality'] as num?)?.toInt() ?? 0,
+      networkRequired: map['networkRequired'] == true,
+      label: (map['label'] as String?) ?? (map['name'] as String?) ?? '',
+    );
+  }
+}
+
 class GlobalSettings {
   final bool masterEnabled;
   final bool isPaused;
@@ -89,6 +115,7 @@ class GlobalSettings {
   final bool announceInDnd;
   final String defaultAnnouncementMode;
   final String speechLanguage;
+  final String speechVoice;
   final double speechRate;
   final double speechPitch;
   final int maximumTextLength;
@@ -98,6 +125,7 @@ class GlobalSettings {
   final bool onboardingCompleted;
   final int pauseBetweenMs;
   final bool autoVolumeWhenMuted;
+  final int autoVolumeLevel;
   final bool announceCalls;
   final bool announceCallerName;
   final bool onlyWhenLocked;
@@ -110,6 +138,7 @@ class GlobalSettings {
     this.announceInDnd = true,
     this.defaultAnnouncementMode = 'app_title',
     this.speechLanguage = 'en-US',
+    this.speechVoice = '',
     this.speechRate = 1.0,
     this.speechPitch = 1.0,
     this.maximumTextLength = 180,
@@ -119,6 +148,7 @@ class GlobalSettings {
     this.onboardingCompleted = false,
     this.pauseBetweenMs = 400,
     this.autoVolumeWhenMuted = false,
+    this.autoVolumeLevel = 50,
     this.announceCalls = false,
     this.announceCallerName = true,
     this.onlyWhenLocked = true,
@@ -134,6 +164,7 @@ class GlobalSettings {
       defaultAnnouncementMode:
           (map['defaultAnnouncementMode'] as String?) ?? 'app_title',
       speechLanguage: (map['speechLanguage'] as String?) ?? 'en-US',
+      speechVoice: (map['speechVoice'] as String?) ?? '',
       speechRate: (map['speechRate'] as num?)?.toDouble() ?? 1.0,
       speechPitch: (map['speechPitch'] as num?)?.toDouble() ?? 1.0,
       maximumTextLength: (map['maximumTextLength'] as num?)?.toInt() ?? 180,
@@ -144,6 +175,8 @@ class GlobalSettings {
       onboardingCompleted: map['onboardingCompleted'] == true,
       pauseBetweenMs: (map['pauseBetweenMs'] as num?)?.toInt() ?? 400,
       autoVolumeWhenMuted: map['autoVolumeWhenMuted'] == true,
+      autoVolumeLevel:
+          ((map['autoVolumeLevel'] as num?)?.toInt() ?? 50).clamp(10, 100),
       announceCalls: map['announceCalls'] == true,
       announceCallerName: map['announceCallerName'] != false,
       onlyWhenLocked: map['onlyWhenLocked'] != false,
@@ -158,6 +191,7 @@ class GlobalSettings {
         'announceInDnd': announceInDnd,
         'defaultAnnouncementMode': defaultAnnouncementMode,
         'speechLanguage': speechLanguage,
+        'speechVoice': speechVoice,
         'speechRate': speechRate,
         'speechPitch': speechPitch,
         'maximumTextLength': maximumTextLength,
@@ -167,6 +201,7 @@ class GlobalSettings {
         'onboardingCompleted': onboardingCompleted,
         'pauseBetweenMs': pauseBetweenMs,
         'autoVolumeWhenMuted': autoVolumeWhenMuted,
+        'autoVolumeLevel': autoVolumeLevel,
         'announceCalls': announceCalls,
         'announceCallerName': announceCallerName,
         'onlyWhenLocked': onlyWhenLocked,
@@ -180,6 +215,7 @@ class GlobalSettings {
     bool? announceInDnd,
     String? defaultAnnouncementMode,
     String? speechLanguage,
+    String? speechVoice,
     double? speechRate,
     double? speechPitch,
     int? maximumTextLength,
@@ -189,6 +225,7 @@ class GlobalSettings {
     bool? onboardingCompleted,
     int? pauseBetweenMs,
     bool? autoVolumeWhenMuted,
+    int? autoVolumeLevel,
     bool? announceCalls,
     bool? announceCallerName,
     bool? onlyWhenLocked,
@@ -202,6 +239,7 @@ class GlobalSettings {
       defaultAnnouncementMode:
           defaultAnnouncementMode ?? this.defaultAnnouncementMode,
       speechLanguage: speechLanguage ?? this.speechLanguage,
+      speechVoice: speechVoice ?? this.speechVoice,
       speechRate: speechRate ?? this.speechRate,
       speechPitch: speechPitch ?? this.speechPitch,
       maximumTextLength: maximumTextLength ?? this.maximumTextLength,
@@ -213,6 +251,7 @@ class GlobalSettings {
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       pauseBetweenMs: pauseBetweenMs ?? this.pauseBetweenMs,
       autoVolumeWhenMuted: autoVolumeWhenMuted ?? this.autoVolumeWhenMuted,
+      autoVolumeLevel: autoVolumeLevel ?? this.autoVolumeLevel,
       announceCalls: announceCalls ?? this.announceCalls,
       announceCallerName: announceCallerName ?? this.announceCallerName,
       onlyWhenLocked: onlyWhenLocked ?? this.onlyWhenLocked,

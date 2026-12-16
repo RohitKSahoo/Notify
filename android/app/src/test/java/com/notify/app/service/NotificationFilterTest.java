@@ -221,6 +221,8 @@ public class NotificationFilterTest {
         s.onlyWhenLocked = false;
         s.keepAliveEnabled = false;
         s.autoVolumeWhenMuted = true;
+        s.autoVolumeLevel = 75;
+        s.speechVoice = "en-us-x-tpf-local";
         s.announceCalls = true;
         s.announceCallerName = false;
 
@@ -228,6 +230,8 @@ public class NotificationFilterTest {
         assertFalse(restored.onlyWhenLocked);
         assertFalse(restored.keepAliveEnabled);
         assertTrue(restored.autoVolumeWhenMuted);
+        assertEquals(75, restored.autoVolumeLevel);
+        assertEquals("en-us-x-tpf-local", restored.speechVoice);
         assertTrue(restored.announceCalls);
         assertFalse(restored.announceCallerName);
     }
@@ -246,5 +250,53 @@ public class NotificationFilterTest {
         assertEquals("College Friends",
                 NotificationContentExtractor.resolveConversationTitle(
                         true, "College Friends", "Rahul", "College Friends"));
+    }
+
+    @Test
+    public void filtersReactionsDeletedAndSyncPlaceholders() {
+        NotificationFilter filter = new NotificationFilter();
+        GlobalSettings settings = new GlobalSettings();
+        Calendar cal = calAt(Calendar.MONDAY, 10, 0);
+
+        assertEquals("noise_or_reaction", filter.evaluate(
+                SELF_PKG, WHATSAPP, "WhatsApp", "WhatsApp", "Checking for new messages", "",
+                settings, enabledRule("app_title"), Collections.emptyList(),
+                "normal", "off", "speaker", true, 1000L, cal).rejectReason);
+
+        assertEquals("noise_or_reaction", filter.evaluate(
+                SELF_PKG, WHATSAPP, "WhatsApp", "Rahul", "Reacted ❤️ to \"Hey\"", "",
+                settings, enabledRule("app_title"), Collections.emptyList(),
+                "normal", "off", "speaker", true, 2000L, cal).rejectReason);
+
+        assertEquals("noise_or_reaction", filter.evaluate(
+                SELF_PKG, WHATSAPP, "WhatsApp", "Rahul", "This message was deleted", "",
+                settings, enabledRule("app_title"), Collections.emptyList(),
+                "normal", "off", "speaker", true, 3000L, cal).rejectReason);
+    }
+
+    @Test
+    public void includesEmailSubjectInAppTitleModeAndSanitizesSensitivePlaceholder() {
+        NotificationFilter filter = new NotificationFilter();
+        GlobalSettings settings = new GlobalSettings();
+        Calendar cal = calAt(Calendar.MONDAY, 10, 0);
+
+        NotificationFilter.FilterResult gmail = filter.evaluate(
+                SELF_PKG, "com.google.android.gm", "Gmail", "John Doe",
+                "Meeting tomorrow Hi team, let's meet at 10am", "Meeting tomorrow", "",
+                settings, enabledRule("app_title"), Collections.emptyList(),
+                "normal", "off", "speaker", true, 1000L, cal);
+        assertTrue(gmail.allowed);
+        assertEquals("Gmail notification. John Doe. Meeting tomorrow", gmail.spokenText);
+
+        NotificationFilter.FilterResult redacted = filter.evaluate(
+                SELF_PKG, WHATSAPP, "WhatsApp", "Rahul",
+                "Sensitive notification content hidden", "", "",
+                settings, enabledRule("full"), Collections.emptyList(),
+                "normal", "off", "speaker", true, 2000L, cal);
+        assertTrue(redacted.allowed);
+        assertEquals("WhatsApp. Rahul", redacted.spokenText);
+
+        assertTrue(NotificationContentExtractor.isGenericCountSummary("3 new messages"));
+        assertFalse(NotificationContentExtractor.isGenericCountSummary("Meeting at 3pm"));
     }
 }

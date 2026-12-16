@@ -4,16 +4,28 @@ import com.notify.app.data.AppRule;
 import com.notify.app.data.GlobalSettings;
 import com.notify.app.data.ScheduleRule;
 
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Pure filtering, schedule evaluation, deduplication, and speech formatting engine.
  */
 public class NotificationFilter {
     private static final int MAX_CACHE_SIZE = 100;
+    private static final Set<String> EMAIL_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.google.android.gm",
+            "com.microsoft.office.outlook",
+            "com.yahoo.mobile.client.android.mail",
+            "com.samsung.android.email.provider",
+            "com.fsck.k9",
+            "me.proton.android.mail"
+    ));
     private final Map<String, Long> recentFingerprints = new HashMap<>();
 
     public static class FilterResult {
@@ -87,6 +99,42 @@ public class NotificationFilter {
             boolean isDeviceLocked,
             long nowMillis,
             Calendar localCal) {
+        return evaluate(
+                selfPackage,
+                packageName,
+                appName,
+                title,
+                text,
+                "",
+                category,
+                settings,
+                appRule,
+                schedules,
+                ringerMode,
+                dndMode,
+                audioRoute,
+                isDeviceLocked,
+                nowMillis,
+                localCal);
+    }
+
+    public synchronized FilterResult evaluate(
+            String selfPackage,
+            String packageName,
+            String appName,
+            String title,
+            String text,
+            String subject,
+            String category,
+            GlobalSettings settings,
+            AppRule appRule,
+            List<ScheduleRule> schedules,
+            String ringerMode,
+            String dndMode,
+            String audioRoute,
+            boolean isDeviceLocked,
+            long nowMillis,
+            Calendar localCal) {
 
         if (!settings.masterEnabled || settings.isPaused) {
             return FilterResult.reject("none", settings.isPaused ? "paused" : "master_disabled");
@@ -140,7 +188,12 @@ public class NotificationFilter {
 
         String safeApp = appName == null || appName.trim().isEmpty() ? packageName : appName.trim();
         String safeTitle = title == null ? "" : title.trim();
-        String safeText = text == null ? "" : text.trim();
+        String safeText = sanitizeSensitiveText(text == null ? "" : text.trim());
+        String safeSubject = sanitizeSensitiveText(subject == null ? "" : subject.trim());
+
+        if (isNoiseOrReaction(safeTitle, safeText)) {
+            return FilterResult.reject(effectiveMode, "noise_or_reaction");
+        }
 
         if (!"app_only".equals(effectiveMode) && safeTitle.isEmpty() && safeText.isEmpty()) {
             return FilterResult.reject(effectiveMode, "empty_content");
@@ -161,7 +214,8 @@ public class NotificationFilter {
         }
 
         int maxLength = appRule.maxLength > 0 ? appRule.maxLength : settings.maximumTextLength;
-        String speech = formatSpeech(effectiveMode, safeApp, safeTitle, safeText, maxLength);
+        String titleWithSubject = buildEffectiveTitle(packageName, effectiveMode, safeTitle, safeSubject);
+        String speech = formatSpeech(effectiveMode, safeApp, titleWithSubject, safeText, maxLength);
         if (speech.isEmpty()) {
             return FilterResult.reject(effectiveMode, "empty_speech");
         }
@@ -269,5 +323,56 @@ public class NotificationFilter {
             return raw.substring(0, Math.max(1, maxLength - 3)).trim() + "...";
         }
         return raw;
+    }
+
+    static String buildEffectiveTitle(String packageName, String mode, String title, String subject) {
+        if (!"app_title".equals(mode) || !isEmailPackage(packageName) || subject.isEmpty()) {
+            return title;
+        }
+        if (title.isEmpty()) {
+            return subject;
+        }
+        if (subject.equalsIgnoreCase(title)) {
+            return title;
+        }
+        return title + ". " + subject;
+    }
+
+    static boolean isEmailPackage(String packageName) {
+        return packageName != null && EMAIL_PACKAGES.contains(packageName);
+    }
+
+    static String sanitizeSensitiveText(String text) {
+        if (text == null || text.isEmpty()) return "";
+        String lower = text.toLowerCase(Locale.ROOT);
+        if (lower.equals("sensitive notification content hidden")
+                || lower.equals("contents hidden")
+                || lower.equals("content hidden")) {
+            return "";
+        }
+        return text;
+    }
+
+    static boolean isNoiseOrReaction(String title, String text) {
+        String combined = ((title == null ? "" : title) + " " + (text == null ? "" : text))
+                .trim()
+                .toLowerCase(Locale.ROOT);
+        if (combined.isEmpty()) return false;
+        if (combined.contains("checking for new messages")
+                || combined.contains("backup in progress")
+                || combined.contains("finishing backup")
+                || combined.contains("backup paused")
+                || combined.contains("waiting for network")
+                || combined.equals("updating...")
+                || combined.contains("updating messages")) {
+            return true;
+        }
+        String safeText = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+        if (safeText.startsWith("reacted ") && safeText.contains(" to ")) {
+            return true;
+        }
+        return safeText.equals("this message was deleted")
+                || safeText.equals("you deleted this message")
+                || safeText.equals("message deleted");
     }
 }

@@ -43,6 +43,7 @@ public class NotifyRepository {
                 s.announceInDnd = c.getInt(c.getColumnIndexOrThrow("announce_in_dnd")) == 1;
                 s.defaultAnnouncementMode = c.getString(c.getColumnIndexOrThrow("default_announcement_mode"));
                 s.speechLanguage = c.getString(c.getColumnIndexOrThrow("speech_language"));
+                s.speechVoice = c.getString(c.getColumnIndexOrThrow("speech_voice"));
                 s.speechRate = c.getDouble(c.getColumnIndexOrThrow("speech_rate"));
                 s.speechPitch = c.getDouble(c.getColumnIndexOrThrow("speech_pitch"));
                 s.maximumTextLength = c.getInt(c.getColumnIndexOrThrow("maximum_text_length"));
@@ -52,6 +53,7 @@ public class NotifyRepository {
                 s.onboardingCompleted = c.getInt(c.getColumnIndexOrThrow("onboarding_completed")) == 1;
                 s.pauseBetweenMs = c.getInt(c.getColumnIndexOrThrow("pause_between_ms"));
                 s.autoVolumeWhenMuted = c.getInt(c.getColumnIndexOrThrow("auto_volume_when_muted")) == 1;
+                s.autoVolumeLevel = c.getInt(c.getColumnIndexOrThrow("auto_volume_level"));
                 s.announceCalls = c.getInt(c.getColumnIndexOrThrow("announce_calls")) == 1;
                 s.announceCallerName = c.getInt(c.getColumnIndexOrThrow("announce_caller_name")) == 1;
                 s.onlyWhenLocked = c.getInt(c.getColumnIndexOrThrow("only_when_locked")) == 1;
@@ -70,6 +72,7 @@ public class NotifyRepository {
         cv.put("announce_in_dnd", s.announceInDnd ? 1 : 0);
         cv.put("default_announcement_mode", s.defaultAnnouncementMode);
         cv.put("speech_language", s.speechLanguage);
+        cv.put("speech_voice", s.speechVoice != null ? s.speechVoice : "");
         cv.put("speech_rate", s.speechRate);
         cv.put("speech_pitch", s.speechPitch);
         cv.put("maximum_text_length", s.maximumTextLength);
@@ -79,6 +82,7 @@ public class NotifyRepository {
         cv.put("onboarding_completed", s.onboardingCompleted ? 1 : 0);
         cv.put("pause_between_ms", s.pauseBetweenMs);
         cv.put("auto_volume_when_muted", s.autoVolumeWhenMuted ? 1 : 0);
+        cv.put("auto_volume_level", s.autoVolumeLevel);
         cv.put("announce_calls", s.announceCalls ? 1 : 0);
         cv.put("announce_caller_name", s.announceCallerName ? 1 : 0);
         cv.put("only_when_locked", s.onlyWhenLocked ? 1 : 0);
