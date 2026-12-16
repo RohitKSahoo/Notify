@@ -279,6 +279,12 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
                 result.success(queueManager.getAvailableLanguages());
                 break;
 
+            case "getAvailableVoices": {
+                String language = call.argument("language");
+                result.success(queueManager.getAvailableVoices(language));
+                break;
+            }
+
             case "requestPostNotificationsPermission":
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                         && !DeviceStateHelper.hasPostNotificationsPermission(context)) {

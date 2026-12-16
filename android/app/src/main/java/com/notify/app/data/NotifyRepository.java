@@ -43,6 +43,7 @@ public class NotifyRepository {
                 s.announceInDnd = c.getInt(c.getColumnIndexOrThrow("announce_in_dnd")) == 1;
                 s.defaultAnnouncementMode = c.getString(c.getColumnIndexOrThrow("default_announcement_mode"));
                 s.speechLanguage = c.getString(c.getColumnIndexOrThrow("speech_language"));
+                s.speechVoice = c.getString(c.getColumnIndexOrThrow("speech_voice"));
                 s.speechRate = c.getDouble(c.getColumnIndexOrThrow("speech_rate"));
                 s.speechPitch = c.getDouble(c.getColumnIndexOrThrow("speech_pitch"));
                 s.maximumTextLength = c.getInt(c.getColumnIndexOrThrow("maximum_text_length"));
@@ -71,6 +72,7 @@ public class NotifyRepository {
         cv.put("announce_in_dnd", s.announceInDnd ? 1 : 0);
         cv.put("default_announcement_mode", s.defaultAnnouncementMode);
         cv.put("speech_language", s.speechLanguage);
+        cv.put("speech_voice", s.speechVoice != null ? s.speechVoice : "");
         cv.put("speech_rate", s.speechRate);
         cv.put("speech_pitch", s.speechPitch);
         cv.put("maximum_text_length", s.maximumTextLength);

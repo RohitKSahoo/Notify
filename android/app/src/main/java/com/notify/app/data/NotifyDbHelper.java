@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper;
  */
 public class NotifyDbHelper extends SQLiteOpenHelper {
     public static final String DB_NAME = "notify.db";
-    private static final int DB_VERSION = 6;
+    private static final int DB_VERSION = 7;
 
     public NotifyDbHelper(Context context) {
         super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
@@ -40,6 +40,7 @@ public class NotifyDbHelper extends SQLiteOpenHelper {
                         "announce_in_dnd INTEGER NOT NULL DEFAULT 1," +
                         "default_announcement_mode TEXT NOT NULL DEFAULT 'app_title'," +
                         "speech_language TEXT NOT NULL DEFAULT 'en-US'," +
+                        "speech_voice TEXT NOT NULL DEFAULT ''," +
                         "speech_rate REAL NOT NULL DEFAULT 1.0," +
                         "speech_pitch REAL NOT NULL DEFAULT 1.0," +
                         "maximum_text_length INTEGER NOT NULL DEFAULT 180," +
@@ -104,6 +105,9 @@ public class NotifyDbHelper extends SQLiteOpenHelper {
         }
         if (oldVersion < 6) {
             db.execSQL("ALTER TABLE global_settings ADD COLUMN auto_volume_level INTEGER NOT NULL DEFAULT 50");
+        }
+        if (oldVersion < 7) {
+            db.execSQL("ALTER TABLE global_settings ADD COLUMN speech_voice TEXT NOT NULL DEFAULT ''");
         }
     }
 }

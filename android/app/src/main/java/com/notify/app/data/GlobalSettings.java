@@ -13,6 +13,7 @@ public class GlobalSettings {
     public boolean announceInDnd = true;
     public String defaultAnnouncementMode = "app_title"; // app_only, app_title, full
     public String speechLanguage = "en-US";
+    public String speechVoice = "";
     public double speechRate = 1.0;
     public double speechPitch = 1.0;
     public int maximumTextLength = 180;
@@ -36,6 +37,7 @@ public class GlobalSettings {
         map.put("announceInDnd", announceInDnd);
         map.put("defaultAnnouncementMode", defaultAnnouncementMode);
         map.put("speechLanguage", speechLanguage);
+        map.put("speechVoice", speechVoice);
         map.put("speechRate", speechRate);
         map.put("speechPitch", speechPitch);
         map.put("maximumTextLength", maximumTextLength);
@@ -64,6 +66,9 @@ public class GlobalSettings {
         }
         if (map.get("speechLanguage") instanceof String) {
             s.speechLanguage = (String) map.get("speechLanguage");
+        }
+        if (map.get("speechVoice") instanceof String) {
+            s.speechVoice = (String) map.get("speechVoice");
         }
         if (map.get("speechRate") instanceof Number) {
             s.speechRate = ((Number) map.get("speechRate")).doubleValue();

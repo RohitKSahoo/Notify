@@ -82,6 +82,32 @@ class SystemStatus {
   }
 }
 
+class TtsVoiceOption {
+  final String name;
+  final String locale;
+  final int quality;
+  final bool networkRequired;
+  final String label;
+
+  const TtsVoiceOption({
+    required this.name,
+    required this.locale,
+    required this.quality,
+    required this.networkRequired,
+    required this.label,
+  });
+
+  factory TtsVoiceOption.fromMap(Map<dynamic, dynamic> map) {
+    return TtsVoiceOption(
+      name: (map['name'] as String?) ?? '',
+      locale: (map['locale'] as String?) ?? '',
+      quality: (map['quality'] as num?)?.toInt() ?? 0,
+      networkRequired: map['networkRequired'] == true,
+      label: (map['label'] as String?) ?? (map['name'] as String?) ?? '',
+    );
+  }
+}
+
 class GlobalSettings {
   final bool masterEnabled;
   final bool isPaused;
@@ -89,6 +115,7 @@ class GlobalSettings {
   final bool announceInDnd;
   final String defaultAnnouncementMode;
   final String speechLanguage;
+  final String speechVoice;
   final double speechRate;
   final double speechPitch;
   final int maximumTextLength;
@@ -111,6 +138,7 @@ class GlobalSettings {
     this.announceInDnd = true,
     this.defaultAnnouncementMode = 'app_title',
     this.speechLanguage = 'en-US',
+    this.speechVoice = '',
     this.speechRate = 1.0,
     this.speechPitch = 1.0,
     this.maximumTextLength = 180,
@@ -136,6 +164,7 @@ class GlobalSettings {
       defaultAnnouncementMode:
           (map['defaultAnnouncementMode'] as String?) ?? 'app_title',
       speechLanguage: (map['speechLanguage'] as String?) ?? 'en-US',
+      speechVoice: (map['speechVoice'] as String?) ?? '',
       speechRate: (map['speechRate'] as num?)?.toDouble() ?? 1.0,
       speechPitch: (map['speechPitch'] as num?)?.toDouble() ?? 1.0,
       maximumTextLength: (map['maximumTextLength'] as num?)?.toInt() ?? 180,
@@ -162,6 +191,7 @@ class GlobalSettings {
         'announceInDnd': announceInDnd,
         'defaultAnnouncementMode': defaultAnnouncementMode,
         'speechLanguage': speechLanguage,
+        'speechVoice': speechVoice,
         'speechRate': speechRate,
         'speechPitch': speechPitch,
         'maximumTextLength': maximumTextLength,
@@ -185,6 +215,7 @@ class GlobalSettings {
     bool? announceInDnd,
     String? defaultAnnouncementMode,
     String? speechLanguage,
+    String? speechVoice,
     double? speechRate,
     double? speechPitch,
     int? maximumTextLength,
@@ -208,6 +239,7 @@ class GlobalSettings {
       defaultAnnouncementMode:
           defaultAnnouncementMode ?? this.defaultAnnouncementMode,
       speechLanguage: speechLanguage ?? this.speechLanguage,
+      speechVoice: speechVoice ?? this.speechVoice,
       speechRate: speechRate ?? this.speechRate,
       speechPitch: speechPitch ?? this.speechPitch,
       maximumTextLength: maximumTextLength ?? this.maximumTextLength,

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../services/native_bridge.dart';
 import '../theme/notify_theme.dart';
@@ -10,40 +12,90 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with SingleTickerProviderStateMixin {
   GlobalSettings _settings = const GlobalSettings();
   SystemStatus _status = SystemStatus.empty();
   List<ScheduleRule> _schedules = [];
   List<String> _languages = ['en-US'];
+  List<TtsVoiceOption> _voices = [];
   bool _loading = true;
   int _expandedIndex = -1;
+  bool _isPreviewing = false;
+  late final AnimationController _previewCtrl;
+  StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
+  Timer? _previewTimer;
 
   @override
   void initState() {
     super.initState();
+    _previewCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    );
+    _eventSub = NativeBridge.instance.events.listen((event) {
+      if (_isPreviewing && event['isSpeaking'] == false) {
+        _stopPreviewAnim();
+      }
+    });
     _load();
   }
 
+  @override
+  void dispose() {
+    _previewTimer?.cancel();
+    _eventSub?.cancel();
+    _previewCtrl.dispose();
+    super.dispose();
+  }
+
+  void _stopPreviewAnim() {
+    _previewTimer?.cancel();
+    if (!mounted) return;
+    _previewCtrl.stop();
+    _previewCtrl.value = 0.0;
+    setState(() => _isPreviewing = false);
+  }
+
+  void _triggerPreview() {
+    HapticFeedback.mediumImpact();
+    _previewTimer?.cancel();
+    setState(() => _isPreviewing = true);
+    _previewCtrl.repeat(reverse: true);
+    NativeBridge.instance.testAnnouncement(
+      'Hello! This is how Notify will announce your notifications.',
+    );
+    _previewTimer = Timer(const Duration(milliseconds: 3600), _stopPreviewAnim);
+  }
+
   Future<void> _load() async {
+    final settings = await NativeBridge.instance.getGlobalSettings();
     final results = await Future.wait([
-      NativeBridge.instance.getGlobalSettings(),
       NativeBridge.instance.getSystemStatus(),
       NativeBridge.instance.getSchedules(),
       NativeBridge.instance.getAvailableLanguages(),
+      NativeBridge.instance.getAvailableVoices(language: settings.speechLanguage),
     ]);
     if (!mounted) return;
     setState(() {
-      _settings = results[0] as GlobalSettings;
-      _status = results[1] as SystemStatus;
-      _schedules = (results[2] as List<ScheduleRule>)
+      _settings = settings;
+      _status = results[0] as SystemStatus;
+      _schedules = (results[1] as List<ScheduleRule>)
           .where((s) => s.packageName.isEmpty)
           .toList();
-      _languages = results[3] as List<String>;
+      _languages = results[2] as List<String>;
       if (!_languages.contains(_settings.speechLanguage)) {
         _languages = [_settings.speechLanguage, ..._languages];
       }
+      _voices = results[3] as List<TtsVoiceOption>;
       _loading = false;
     });
+  }
+
+  Future<void> _refreshVoices(String language) async {
+    final voices = await NativeBridge.instance.getAvailableVoices(language: language);
+    if (!mounted) return;
+    setState(() => _voices = voices);
   }
 
   Future<void> _update(GlobalSettings updated) async {
@@ -221,43 +273,99 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildAnnouncementSection() {
+    final currentVoice = _voices.any((v) => v.name == _settings.speechVoice)
+        ? _settings.speechVoice
+        : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          initialValue: _settings.defaultAnnouncementMode,
-          decoration: const InputDecoration(
-            labelText: 'Default Announcement Mode',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(value: 'app_only', child: Text('App Name Only')),
-            DropdownMenuItem(value: 'app_title', child: Text('App + Title')),
-            DropdownMenuItem(value: 'full', child: Text('Full Content')),
+        Row(
+          children: [
+            Expanded(
+              child: _NotifyDropdown<String>(
+                label: 'Default Mode',
+                value: _settings.defaultAnnouncementMode,
+                options: const [
+                  _DropdownOption(value: 'app_only', label: 'App Name Only'),
+                  _DropdownOption(value: 'app_title', label: 'App + Title'),
+                  _DropdownOption(value: 'full', label: 'Full Content'),
+                ],
+                onChanged: (val) =>
+                    _update(_settings.copyWith(defaultAnnouncementMode: val)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _NotifyDropdown<String>(
+                label: 'Language',
+                value: _settings.speechLanguage,
+                options: _languages
+                    .map((l) => _DropdownOption(value: l, label: l))
+                    .toList(),
+                onChanged: (val) {
+                  _update(
+                    _settings.copyWith(speechLanguage: val, speechVoice: ''),
+                  );
+                  _refreshVoices(val);
+                },
+              ),
+            ),
           ],
-          onChanged: (val) {
-            if (val != null) {
-              _update(_settings.copyWith(defaultAnnouncementMode: val));
-            }
-          },
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          initialValue: _settings.speechLanguage,
-          decoration: const InputDecoration(
-            labelText: 'Speech Language',
-            border: OutlineInputBorder(),
-          ),
-          items: _languages
-              .map((l) => DropdownMenuItem(value: l, child: Text(l)))
-              .toList(),
-          onChanged: (val) {
-            if (val != null) {
-              _update(_settings.copyWith(speechLanguage: val));
-            }
-          },
+        Row(
+          children: [
+            Expanded(
+              child: _NotifyDropdown<String>(
+                label: 'Speech Voice',
+                value: currentVoice,
+                options: [
+                  const _DropdownOption(value: '', label: 'System Default'),
+                  ..._voices.map(
+                    (v) => _DropdownOption(value: v.name, label: v.label),
+                  ),
+                ],
+                onChanged: (val) =>
+                    _update(_settings.copyWith(speechVoice: val)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: _triggerPreview,
+                icon: ScaleTransition(
+                  scale: Tween<double>(begin: 1.0, end: 1.24).animate(
+                    CurvedAnimation(
+                      parent: _previewCtrl,
+                      curve: Curves.easeInOut,
+                    ),
+                  ),
+                  child: Icon(
+                    _isPreviewing
+                        ? Icons.graphic_eq_rounded
+                        : Icons.volume_up_rounded,
+                    size: 18,
+                    color: NotifyTheme.coral,
+                  ),
+                ),
+                label: const Text('Preview'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: NotifyTheme.surfaceElevated,
+                  foregroundColor: NotifyTheme.textPrimary,
+                  side: BorderSide(
+                    color: _isPreviewing
+                        ? NotifyTheme.coral.withValues(alpha: 0.7)
+                        : NotifyTheme.borderDark,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         Text('Speech Speed: ${_settings.speechRate.toStringAsFixed(1)}x'),
@@ -302,41 +410,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          initialValue: _settings.bluetoothPreference,
-          decoration: const InputDecoration(
-            labelText: 'Audio Output Preference',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(
+        _NotifyDropdown<String>(
+          label: 'Audio Output Preference',
+          value: _settings.bluetoothPreference,
+          options: const [
+            _DropdownOption(
               value: 'any',
-              child: Text(
-                'Any Available Output (Speaker / Headphones)',
-                overflow: TextOverflow.ellipsis,
-              ),
+              label: 'Any Available Output (Speaker / Headphones)',
             ),
-            DropdownMenuItem(
+            _DropdownOption(
               value: 'prefer_bluetooth',
-              child: Text(
-                'Prefer Connected Bluetooth',
-                overflow: TextOverflow.ellipsis,
-              ),
+              label: 'Prefer Connected Bluetooth',
             ),
-            DropdownMenuItem(
+            _DropdownOption(
               value: 'private_only',
-              child: Text(
-                'Only When Headphones / Bluetooth Connected',
-                overflow: TextOverflow.ellipsis,
-              ),
+              label: 'Only When Headphones / Bluetooth Connected',
             ),
           ],
-          onChanged: (val) {
-            if (val != null) {
-              _update(_settings.copyWith(bluetoothPreference: val));
-            }
-          },
+          onChanged: (val) =>
+              _update(_settings.copyWith(bluetoothPreference: val)),
         ),
         const SizedBox(height: 8),
         SwitchListTile(
@@ -401,57 +493,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Announce Incoming Calls'),
-          subtitle: Text(
-            _status.callScreeningRoleGranted
-                ? 'Cellular & VoIP calls announced once; stops on answer or decline.'
-                : 'VoIP calls active. Grant Call Screening & Phone permissions for cellular calls.',
+          title: Row(
+            children: [
+              const Flexible(
+                child: Text(
+                  'Announce Incoming Calls',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: NotifyTheme.coral.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: NotifyTheme.coral.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: const Text(
+                  'Coming Soon',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: NotifyTheme.coral,
+                  ),
+                ),
+              ),
+            ],
           ),
-          value: _settings.announceCalls,
-          onChanged: (val) async {
-            await _update(_settings.copyWith(announceCalls: val));
-            if (val &&
-                (!_status.callScreeningRoleGranted ||
-                    !_status.readPhoneStateGranted)) {
-              await NativeBridge.instance.requestCallPermissions();
-              _load();
-            }
-          },
-        ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          child: _settings.announceCalls
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Announce Caller Name'),
-                      subtitle: const Text(
-                        'When off, announces "Incoming call" without speaking the caller name.',
-                      ),
-                      value: _settings.announceCallerName,
-                      onChanged: (val) =>
-                          _update(_settings.copyWith(announceCallerName: val)),
-                    ),
-                    if (!_status.callScreeningRoleGranted ||
-                        !_status.readPhoneStateGranted)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () async {
-                            await NativeBridge.instance
-                                .requestCallPermissions();
-                            _load();
-                          },
-                          icon: const Icon(Icons.phone_in_talk_outlined),
-                          label: const Text('Grant Cellular Call Permissions'),
-                        ),
-                      ),
-                  ],
-                )
-              : const SizedBox.shrink(),
+          subtitle: const Text(
+            'Cellular & VoIP call announcements are coming in a future update.',
+          ),
+          value: false,
+          onChanged: null,
         ),
         const SizedBox(height: 8),
         Row(
@@ -669,5 +744,162 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'body': body,
     });
     await NativeBridge.instance.openUrl(uri.toString());
+  }
+}
+
+class _DropdownOption<T> {
+  final T value;
+  final String label;
+
+  const _DropdownOption({required this.value, required this.label});
+}
+
+class _NotifyDropdown<T> extends StatelessWidget {
+  final String label;
+  final T value;
+  final List<_DropdownOption<T>> options;
+  final ValueChanged<T> onChanged;
+
+  const _NotifyDropdown({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedLabel = options
+            .where((o) => o.value == value)
+            .map((o) => o.label)
+            .firstOrNull ??
+        '';
+    return LayoutBuilder(
+      builder: (context, constraints) => MenuAnchor(
+        alignmentOffset: const Offset(0, 6),
+        style: MenuStyle(
+          backgroundColor: const WidgetStatePropertyAll(
+            NotifyTheme.surfaceElevated,
+          ),
+          elevation: const WidgetStatePropertyAll(8),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(vertical: 6),
+          ),
+          maximumSize: WidgetStatePropertyAll(
+            Size(constraints.maxWidth, 260),
+          ),
+          minimumSize: WidgetStatePropertyAll(
+            Size(constraints.maxWidth, 0),
+          ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: NotifyTheme.borderDark),
+            ),
+          ),
+        ),
+        menuChildren: options.map((opt) {
+          final selected = opt.value == value;
+          return MenuItemButton(
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              onChanged(opt.value);
+            },
+            style: ButtonStyle(
+              backgroundColor: WidgetStatePropertyAll(
+                selected
+                    ? NotifyTheme.coral.withValues(alpha: 0.14)
+                    : Colors.transparent,
+              ),
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+            ),
+            trailingIcon: selected
+                ? const Icon(
+                    Icons.check_rounded,
+                    size: 16,
+                    color: NotifyTheme.coral,
+                  )
+                : null,
+            child: Text(
+              opt.label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected ? NotifyTheme.coral : NotifyTheme.textPrimary,
+              ),
+            ),
+          );
+        }).toList(),
+        builder: (context, controller, child) => InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              controller.open();
+            }
+          },
+          child: Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: NotifyTheme.surfaceElevated,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: controller.isOpen
+                    ? NotifyTheme.coral.withValues(alpha: 0.55)
+                    : NotifyTheme.borderDark,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: NotifyTheme.textMuted,
+                          height: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        selectedLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: NotifyTheme.textPrimary,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: controller.isOpen ? 0.5 : 0.0,
+                  duration: const Duration(milliseconds: 180),
+                  child: const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: NotifyTheme.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

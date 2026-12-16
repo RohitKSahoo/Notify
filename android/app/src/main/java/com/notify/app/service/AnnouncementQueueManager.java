@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 
 import com.notify.app.data.DiagnosticsStore;
 import com.notify.app.data.GlobalSettings;
@@ -322,6 +323,65 @@ public class AnnouncementQueueManager {
         return result;
     }
 
+    public synchronized List<Map<String, Object>> getAvailableVoices(String languageTag) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (tts == null || !ttsReady) {
+            return result;
+        }
+        Set<Voice> voices = tts.getVoices();
+        if (voices == null || voices.isEmpty()) {
+            return result;
+        }
+        String targetLang = "";
+        if (languageTag != null && !languageTag.trim().isEmpty()) {
+            targetLang = Locale.forLanguageTag(languageTag.trim()).getLanguage();
+        }
+
+        List<Voice> filtered = new ArrayList<>();
+        for (Voice v : voices) {
+            if (v == null || v.getLocale() == null) continue;
+            if (!targetLang.isEmpty() && !targetLang.equalsIgnoreCase(v.getLocale().getLanguage())) {
+                continue;
+            }
+            filtered.add(v);
+        }
+        // Sort: offline first, higher quality first, then name.
+        Collections.sort(filtered, (a, b) -> {
+            int netCmp = Boolean.compare(a.isNetworkConnectionRequired(), b.isNetworkConnectionRequired());
+            if (netCmp != 0) return netCmp;
+            int qualCmp = Integer.compare(b.getQuality(), a.getQuality());
+            if (qualCmp != 0) return qualCmp;
+            return a.getName().compareToIgnoreCase(b.getName());
+        });
+
+        for (int i = 0; i < filtered.size(); i++) {
+            Voice v = filtered.get(i);
+            Map<String, Object> item = new HashMap<>();
+            item.put("name", v.getName());
+            item.put("locale", v.getLocale().toLanguageTag());
+            item.put("quality", v.getQuality());
+            item.put("networkRequired", v.isNetworkConnectionRequired());
+            item.put("label", formatVoiceLabel(v, i + 1));
+            result.add(item);
+        }
+        return result;
+    }
+
+    private static String formatVoiceLabel(Voice voice, int index) {
+        String qualityTag;
+        if (voice.getQuality() >= Voice.QUALITY_VERY_HIGH) {
+            qualityTag = "Very High";
+        } else if (voice.getQuality() >= Voice.QUALITY_HIGH) {
+            qualityTag = "High";
+        } else if (voice.getQuality() >= Voice.QUALITY_NORMAL) {
+            qualityTag = "Normal";
+        } else {
+            qualityTag = "Low";
+        }
+        String networkTag = voice.isNetworkConnectionRequired() ? "Online" : "Offline";
+        return voice.getLocale().toLanguageTag() + " • " + qualityTag + " (" + networkTag + ") #" + index;
+    }
+
     private synchronized void processNext() {
         if (!ttsReady || isSpeaking || queue.isEmpty()) {
             if (!isSpeaking && queue.isEmpty() && activeCallRingtone == null) {
@@ -467,6 +527,17 @@ public class AnnouncementQueueManager {
         int langRes = tts.isLanguageAvailable(locale);
         if (langRes >= TextToSpeech.LANG_AVAILABLE) {
             tts.setLanguage(locale);
+        }
+        if (settings.speechVoice != null && !settings.speechVoice.isEmpty()) {
+            Set<Voice> voices = tts.getVoices();
+            if (voices != null) {
+                for (Voice v : voices) {
+                    if (v != null && settings.speechVoice.equals(v.getName())) {
+                        tts.setVoice(v);
+                        break;
+                    }
+                }
+            }
         }
         double rate = rateOverride > 0.0 ? rateOverride : settings.speechRate;
         double pitch = pitchOverride > 0.0 ? pitchOverride : settings.speechPitch;
