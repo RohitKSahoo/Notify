@@ -70,6 +70,9 @@ public class NotifyListenerService extends NotificationListenerService {
         String appName = resolveAppName(packageName, appRule);
         NotificationContentExtractor.ExtractedContent extracted =
                 NotificationContentExtractor.extract(notification.extras);
+        if (extracted.isSelfOnly) {
+            return;
+        }
         String category = notification.category == null ? "" : notification.category;
 
         String ringerMode = DeviceStateHelper.getRingerMode(this);
@@ -83,6 +86,7 @@ public class NotifyListenerService extends NotificationListenerService {
                 appName,
                 extracted.title,
                 extracted.text,
+                extracted.subject,
                 category,
                 settings,
                 appRule,
