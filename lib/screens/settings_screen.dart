@@ -15,7 +15,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen>
-    with SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   GlobalSettings _settings = const GlobalSettings();
   SystemStatus _status = SystemStatus.empty();
   List<ScheduleRule> _schedules = [];
@@ -32,6 +32,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _previewCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 550),
@@ -46,10 +47,18 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _previewTimer?.cancel();
     _eventSub?.cancel();
     _previewCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _load();
+    }
   }
 
   void _stopPreviewAnim() {
