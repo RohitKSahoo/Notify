@@ -8,8 +8,10 @@ import 'screens/history_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/native_bridge.dart';
+import 'services/update_service.dart';
 import 'theme/notify_dock_icons.dart';
 import 'theme/notify_theme.dart';
+import 'widgets/update_dialog.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -113,6 +115,19 @@ class _HomeShellState extends State<HomeShell> {
   double _scrollAccumulator = 0.0;
 
   static const _titles = ['Notify', 'Applications', 'History', 'Settings'];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdatesSilently());
+  }
+
+  Future<void> _checkUpdatesSilently() async {
+    final info = await UpdateService.instance.checkForUpdates();
+    if (mounted && info.hasUpdate) {
+      await showUpdateDialog(context, info);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

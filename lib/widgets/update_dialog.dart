@@ -1,0 +1,255 @@
+import 'package:flutter/material.dart';
+import '../services/native_bridge.dart';
+import '../services/update_service.dart';
+import '../theme/notify_theme.dart';
+
+Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (_) => _UpdateDialog(info: info),
+  );
+}
+
+class _UpdateDialog extends StatefulWidget {
+  final UpdateInfo info;
+
+  const _UpdateDialog({required this.info});
+
+  @override
+  State<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<_UpdateDialog>
+    with WidgetsBindingObserver {
+  double? _progress;
+  String? _error;
+  String? _pendingApkPath;
+  bool _awaitingInstallPermission = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _awaitingInstallPermission &&
+        _pendingApkPath != null) {
+      _resumeInstallAfterPermission();
+    }
+  }
+
+  Future<void> _resumeInstallAfterPermission() async {
+    final canInstall = await NativeBridge.instance.canRequestPackageInstalls();
+    if (!mounted) return;
+    if (canInstall && _pendingApkPath != null) {
+      final path = _pendingApkPath!;
+      _awaitingInstallPermission = false;
+      _pendingApkPath = null;
+      await NativeBridge.instance.installApk(path);
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _startUpdate() async {
+    setState(() {
+      _progress = 0.0;
+      _error = null;
+    });
+    try {
+      final path = await UpdateService.instance.downloadApk(
+        widget.info,
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+      );
+      if (!mounted) return;
+      setState(() => _progress = null);
+
+      final canInstall = await NativeBridge.instance.canRequestPackageInstalls();
+      if (!mounted) return;
+      if (canInstall) {
+        await NativeBridge.instance.installApk(path);
+        if (mounted) Navigator.of(context).pop();
+      } else {
+        _pendingApkPath = path;
+        _awaitingInstallPermission = true;
+        setState(() {
+          _error =
+              'Allow "Install unknown apps" for Notify in Settings. Installation will resume automatically when you return.';
+        });
+        await NativeBridge.instance.requestInstallPermission();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _progress = null;
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes <= 0) return '';
+    final mb = bytes / (1024 * 1024);
+    return '${mb.toStringAsFixed(1)} MB';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDownloading = _progress != null;
+    final sizeLabel = _formatSize(widget.info.assetSizeBytes);
+
+    return AlertDialog(
+      backgroundColor: NotifyTheme.surfaceDark,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: NotifyTheme.borderDark),
+      ),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: NotifyTheme.coral.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.system_update_rounded,
+              color: NotifyTheme.coral,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Update Available',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 340, minWidth: 280),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: NotifyTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: NotifyTheme.borderDark),
+                  ),
+                  child: Text(
+                    'v${widget.info.currentVersion} → v${widget.info.latestVersion}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: NotifyTheme.coral,
+                    ),
+                  ),
+                ),
+                if (sizeLabel.isNotEmpty)
+                  Text(
+                    sizeLabel,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: NotifyTheme.textMuted,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Text(
+                  widget.info.releaseNotes,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: NotifyTheme.textMuted,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            ),
+            if (isDownloading) ...[
+              const SizedBox(height: 14),
+              LinearProgressIndicator(
+                value: _progress,
+                color: NotifyTheme.coral,
+                backgroundColor: NotifyTheme.borderDark,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Downloading ${((_progress ?? 0) * 100).round()}%...',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: NotifyTheme.textMuted,
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFFFF8A7A),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        if (!isDownloading)
+          TextButton(
+            onPressed: () async {
+              await UpdateService.instance.skipVersion(widget.info.latestVersion);
+              if (context.mounted) Navigator.of(context).pop();
+            },
+            child: const Text(
+              'Skip',
+              style: TextStyle(color: NotifyTheme.textMuted),
+            ),
+          ),
+        TextButton(
+          onPressed: isDownloading
+              ? null
+              : () {
+                  final target =
+                      widget.info.downloadUrl ?? widget.info.releasePageUrl;
+                  NativeBridge.instance.openUrl(target);
+                },
+          child: const Text('Browser'),
+        ),
+        FilledButton(
+          onPressed: isDownloading || widget.info.downloadUrl == null
+              ? null
+              : _startUpdate,
+          child: Text(isDownloading ? 'Downloading...' : 'Update Now'),
+        ),
+      ],
+    );
+  }
+}

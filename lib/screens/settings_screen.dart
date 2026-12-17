@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../services/native_bridge.dart';
+import '../services/update_service.dart';
 import '../theme/notify_theme.dart';
+import '../widgets/update_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -20,6 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   List<String> _languages = ['en-US'];
   List<TtsVoiceOption> _voices = [];
   bool _loading = true;
+  bool _checkingUpdate = false;
   int _expandedIndex = -1;
   bool _isPreviewing = false;
   late final AnimationController _previewCtrl;
@@ -701,6 +704,21 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
+          title: const Text('Check for Updates'),
+          subtitle: Text('Current version v${_status.appVersion}'),
+          trailing: _checkingUpdate
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : TextButton(
+                  onPressed: _checkUpdatesManually,
+                  child: const Text('Check'),
+                ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
           title: const Text('Report a Bug'),
           subtitle: const Text(
             'Opens GitHub Issues with pre-filled non-PII device diagnostics.',
@@ -744,6 +762,22 @@ class _SettingsScreenState extends State<SettingsScreen>
       'body': body,
     });
     await NativeBridge.instance.openUrl(uri.toString());
+  }
+
+  Future<void> _checkUpdatesManually() async {
+    setState(() => _checkingUpdate = true);
+    final info = await UpdateService.instance.checkForUpdates(force: true);
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+    if (info.hasUpdate) {
+      await showUpdateDialog(context, info);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Notify is up to date (v${_status.appVersion}).'),
+        ),
+      );
+    }
   }
 }
 

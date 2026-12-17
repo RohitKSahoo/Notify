@@ -169,4 +169,53 @@ class NativeBridge {
         .where((v) => v.name.isNotEmpty)
         .toList();
   }
+
+  Future<Map<String, dynamic>> getUpdatePrefs() async {
+    final res = await _method.invokeMethod<Map<dynamic, dynamic>>('getUpdatePrefs');
+    if (res == null) return {};
+    return Map<String, dynamic>.from(res);
+  }
+
+  Future<void> saveUpdatePrefs({
+    String? etag,
+    int? lastCheckedAt,
+    String? cachedJson,
+    String? skippedVersion,
+  }) async {
+    final args = <String, dynamic>{};
+    if (etag != null) args['etag'] = etag;
+    if (lastCheckedAt != null) args['lastCheckedAt'] = lastCheckedAt;
+    if (cachedJson != null) args['cachedJson'] = cachedJson;
+    if (skippedVersion != null) args['skippedVersion'] = skippedVersion;
+    if (args.isNotEmpty) {
+      await _method.invokeMethod('saveUpdatePrefs', args);
+    }
+  }
+
+  Future<bool> canRequestPackageInstalls() async {
+    return await _method.invokeMethod<bool>('canRequestPackageInstalls') ?? false;
+  }
+
+  Future<void> requestInstallPermission() async {
+    await _method.invokeMethod('requestInstallPermission');
+  }
+
+  Future<bool> verifyApkSha256(String filePath, String expected) async {
+    return await _method.invokeMethod<bool>('verifyApkSha256', {
+          'filePath': filePath,
+          'expected': expected,
+        }) ??
+        false;
+  }
+
+  Future<bool> installApk(String filePath) async {
+    return await _method.invokeMethod<bool>('installApk', {
+          'filePath': filePath,
+        }) ??
+        false;
+  }
+
+  Future<void> cleanupOldApks({String? keepFileName}) async {
+    await _method.invokeMethod('cleanupOldApks', {'keepFileName': keepFileName});
+  }
 }

@@ -20,6 +20,7 @@ import android.provider.Settings;
 import android.util.Base64;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.FileProvider;
 
 import com.notify.app.data.AnnouncementRecord;
 import com.notify.app.data.AppRule;
@@ -32,7 +33,11 @@ import com.notify.app.service.DeviceStateHelper;
 import com.notify.app.service.NotifyKeepAliveService;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -285,6 +290,85 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
                 break;
             }
 
+            case "getUpdatePrefs": {
+                SharedPreferences prefs = context.getSharedPreferences("notify_updater_prefs", Context.MODE_PRIVATE);
+                Map<String, Object> out = new HashMap<>();
+                out.put("versionName", resolveAppVersion());
+                out.put("supportedAbis", Arrays.asList(Build.SUPPORTED_ABIS));
+                out.put("cacheDir", context.getCacheDir().getAbsolutePath());
+                out.put("etag", prefs.getString("etag", ""));
+                out.put("lastCheckedAt", prefs.getLong("lastCheckedAt", 0L));
+                out.put("cachedJson", prefs.getString("cachedJson", ""));
+                out.put("skippedVersion", prefs.getString("skippedVersion", ""));
+                result.success(out);
+                break;
+            }
+
+            case "saveUpdatePrefs": {
+                SharedPreferences.Editor editor = context
+                        .getSharedPreferences("notify_updater_prefs", Context.MODE_PRIVATE)
+                        .edit();
+                if (call.hasArgument("etag")) {
+                    String etag = call.argument("etag");
+                    editor.putString("etag", etag == null ? "" : etag);
+                }
+                if (call.hasArgument("lastCheckedAt")) {
+                    Number ts = call.argument("lastCheckedAt");
+                    editor.putLong("lastCheckedAt", ts == null ? 0L : ts.longValue());
+                }
+                if (call.hasArgument("cachedJson")) {
+                    String json = call.argument("cachedJson");
+                    editor.putString("cachedJson", json == null ? "" : json);
+                }
+                if (call.hasArgument("skippedVersion")) {
+                    String skipped = call.argument("skippedVersion");
+                    editor.putString("skippedVersion", skipped == null ? "" : skipped);
+                }
+                editor.apply();
+                result.success(true);
+                break;
+            }
+
+            case "canRequestPackageInstalls":
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    result.success(context.getPackageManager().canRequestPackageInstalls());
+                } else {
+                    result.success(true);
+                }
+                break;
+
+            case "requestInstallPermission":
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                    intent.setData(Uri.parse("package:" + context.getPackageName()));
+                    openSettingsIntent(intent);
+                }
+                result.success(true);
+                break;
+
+            case "verifyApkSha256": {
+                String filePath = call.argument("filePath");
+                String expected = call.argument("expected");
+                executor.execute(() -> {
+                    boolean ok = verifyFileSha256(filePath, expected);
+                    mainHandler.post(() -> result.success(ok));
+                });
+                break;
+            }
+
+            case "installApk": {
+                String filePath = call.argument("filePath");
+                boolean launched = launchApkInstaller(filePath);
+                result.success(launched);
+                break;
+            }
+
+            case "cleanupOldApks": {
+                cleanupUpdateCache(call.argument("keepFileName"));
+                result.success(true);
+                break;
+            }
+
             case "requestPostNotificationsPermission":
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                         && !DeviceStateHelper.hasPostNotificationsPermission(context)) {
@@ -450,5 +534,74 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
                 : 0.0;
         return new AppRule(pkg, name == null ? pkg : name, enabled, mode, priority,
                 maxLength, excluded, speechRate, speechPitch, System.currentTimeMillis());
+    }
+
+    private boolean isInsideUpdatesCache(File file) {
+        try {
+            File updatesDir = new File(context.getCacheDir(), "updates").getCanonicalFile();
+            String dirPath = updatesDir.getPath();
+            String filePath = file.getCanonicalPath();
+            return filePath.startsWith(dirPath + File.separator);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean verifyFileSha256(String filePath, String expectedHex) {
+        if (filePath == null || expectedHex == null || expectedHex.trim().isEmpty()) {
+            return false;
+        }
+        File file = new File(filePath);
+        if (!file.exists() || !isInsideUpdatesCache(file)) {
+            return false;
+        }
+        try (FileInputStream fis = new FileInputStream(file)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[8192];
+            int read;
+            while ((read = fis.read(buf)) != -1) {
+                digest.update(buf, 0, read);
+            }
+            byte[] hash = digest.digest();
+            StringBuilder sb = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString().equalsIgnoreCase(expectedHex.trim());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean launchApkInstaller(String filePath) {
+        if (filePath == null || filePath.trim().isEmpty()) return false;
+        File file = new File(filePath);
+        if (!file.exists() || file.length() <= 0 || !isInsideUpdatesCache(file)) {
+            return false;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void cleanupUpdateCache(String keepFileName) {
+        File updatesDir = new File(context.getCacheDir(), "updates");
+        if (!updatesDir.exists() || !updatesDir.isDirectory()) return;
+        File[] files = updatesDir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (keepFileName != null && keepFileName.equals(f.getName())) {
+                continue;
+            }
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
     }
 }
