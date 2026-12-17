@@ -181,14 +181,7 @@ class _UpdateDialogState extends State<_UpdateDialog>
             const SizedBox(height: 12),
             Flexible(
               child: SingleChildScrollView(
-                child: Text(
-                  widget.info.releaseNotes,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: NotifyTheme.textMuted,
-                    height: 1.45,
-                  ),
-                ),
+                child: _ReleaseNotesView(markdown: widget.info.releaseNotes),
               ),
             ),
             if (isDownloading) ...[
@@ -250,6 +243,162 @@ class _UpdateDialogState extends State<_UpdateDialog>
           child: Text(isDownloading ? 'Downloading...' : 'Update Now'),
         ),
       ],
+    );
+  }
+}
+
+class _ReleaseNotesView extends StatelessWidget {
+  final String markdown;
+
+  const _ReleaseNotesView({required this.markdown});
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = markdown.replaceAll('\r\n', '\n').split('\n');
+    final widgets = <Widget>[];
+    final inlineRegex = RegExp(r'\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`');
+
+    List<InlineSpan> parseInline(String text, TextStyle baseStyle) {
+      final spans = <InlineSpan>[];
+      var start = 0;
+      for (final match in inlineRegex.allMatches(text)) {
+        if (match.start > start) {
+          spans.add(TextSpan(text: text.substring(start, match.start)));
+        }
+        if (match.group(1) != null) {
+          spans.add(
+            TextSpan(
+              text: match.group(1),
+              style: baseStyle.copyWith(
+                fontWeight: FontWeight.w700,
+                color: NotifyTheme.textPrimary,
+              ),
+            ),
+          );
+        } else if (match.group(2) != null) {
+          spans.add(
+            TextSpan(
+              text: match.group(2),
+              style: baseStyle.copyWith(fontStyle: FontStyle.italic),
+            ),
+          );
+        } else if (match.group(3) != null) {
+          spans.add(
+            TextSpan(
+              text: match.group(3),
+              style: baseStyle.copyWith(
+                fontFamily: 'monospace',
+                fontSize: (baseStyle.fontSize ?? 13) - 0.5,
+                color: NotifyTheme.cream,
+              ),
+            ),
+          );
+        }
+        start = match.end;
+      }
+      if (start < text.length) {
+        spans.add(TextSpan(text: text.substring(start)));
+      }
+      return spans;
+    }
+
+    const bodyStyle = TextStyle(
+      fontSize: 13,
+      color: NotifyTheme.textMuted,
+      height: 1.45,
+    );
+
+    for (final rawLine in lines) {
+      final line = rawLine.trim();
+      if (line.isEmpty) {
+        if (widgets.isNotEmpty) {
+          widgets.add(const SizedBox(height: 6));
+        }
+        continue;
+      }
+
+      if (line.startsWith('### ')) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            child: Text.rich(
+              TextSpan(
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: NotifyTheme.coral,
+                ),
+                children: parseInline(line.substring(4).trim(), bodyStyle),
+              ),
+            ),
+          ),
+        );
+      } else if (line.startsWith('## ') || line.startsWith('# ')) {
+        final content = line.replaceFirst(RegExp(r'^#{1,3}\s+'), '').trim();
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Text.rich(
+              TextSpan(
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: NotifyTheme.textPrimary,
+                ),
+                children: parseInline(content, bodyStyle),
+              ),
+            ),
+          ),
+        );
+      } else if (line.startsWith('- ') || line.startsWith('* ')) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 1, right: 8),
+                  child: Text(
+                    '•',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: NotifyTheme.coral,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      style: bodyStyle,
+                      children: parseInline(line.substring(2).trim(), bodyStyle),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      } else {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text.rich(
+              TextSpan(
+                style: bodyStyle,
+                children: parseInline(line, bodyStyle),
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: widgets,
     );
   }
 }
