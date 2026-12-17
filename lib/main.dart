@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -113,17 +114,34 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   bool _dockVisible = true;
   double _scrollAccumulator = 0.0;
+  StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
 
   static const _titles = ['Notify', 'Applications', 'History', 'Settings'];
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdatesSilently());
+    _eventSub = NativeBridge.instance.events.listen((event) {
+      if (event['type'] == 'open_update_dialog') {
+        _openUpdateDialog(force: true);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdatesOnStart());
   }
 
-  Future<void> _checkUpdatesSilently() async {
-    final info = await UpdateService.instance.checkForUpdates();
+  @override
+  void dispose() {
+    _eventSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkUpdatesOnStart() async {
+    final triggered = await NativeBridge.instance.consumeUpdateTrigger();
+    await _openUpdateDialog(force: triggered);
+  }
+
+  Future<void> _openUpdateDialog({required bool force}) async {
+    final info = await UpdateService.instance.checkForUpdates(force: force);
     if (mounted && info.hasUpdate) {
       await showUpdateDialog(context, info);
     }

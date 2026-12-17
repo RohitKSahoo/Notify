@@ -31,6 +31,7 @@ import com.notify.app.data.ScheduleRule;
 import com.notify.app.service.AnnouncementQueueManager;
 import com.notify.app.service.DeviceStateHelper;
 import com.notify.app.service.NotifyKeepAliveService;
+import com.notify.app.service.UpdateCheckJobService;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -67,6 +68,7 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Map<String, String> iconCache = new ConcurrentHashMap<>();
+    private volatile boolean pendingUpdateTrigger = false;
     private EventChannel.EventSink eventSink;
 
     public NotifyChannelHandler(Activity activity, BinaryMessenger messenger) {
@@ -78,6 +80,27 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
         new MethodChannel(messenger, METHOD_CHANNEL).setMethodCallHandler(this);
         new EventChannel(messenger, EVENT_CHANNEL).setStreamHandler(this);
         NotifyKeepAliveService.syncWithSettings(this.context);
+        UpdateCheckJobService.schedule(this.context);
+    }
+
+    public void setPendingUpdateTrigger(boolean pending) {
+        this.pendingUpdateTrigger = pending;
+    }
+
+    public void emitUpdateTrigger() {
+        EventChannel.EventSink sink = this.eventSink;
+        if (sink == null) {
+            this.pendingUpdateTrigger = true;
+            return;
+        }
+        Map<String, Object> event = new HashMap<>();
+        event.put("type", "open_update_dialog");
+        mainHandler.post(() -> {
+            EventChannel.EventSink current = this.eventSink;
+            if (current != null) {
+                current.success(event);
+            }
+        });
     }
 
     @Override
@@ -366,6 +389,13 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
             case "cleanupOldApks": {
                 cleanupUpdateCache(call.argument("keepFileName"));
                 result.success(true);
+                break;
+            }
+
+            case "consumeUpdateTrigger": {
+                boolean triggered = pendingUpdateTrigger;
+                pendingUpdateTrigger = false;
+                result.success(triggered);
                 break;
             }
 

@@ -299,4 +299,14 @@ public class NotificationFilterTest {
         assertTrue(NotificationContentExtractor.isGenericCountSummary("3 new messages"));
         assertFalse(NotificationContentExtractor.isGenericCountSummary("Meeting at 3pm"));
     }
+
+    @Test
+    public void updateCheckJobDeduplicatesNotifiedAndSkippedVersions() {
+        assertTrue(UpdateCheckJobService.shouldNotify("1.0.0", "1.0.1", "", ""));
+        assertFalse(UpdateCheckJobService.shouldNotify("1.0.0", "1.0.1", "", "1.0.1"));
+        assertFalse(UpdateCheckJobService.shouldNotify("1.0.0", "1.0.1", "1.0.1", ""));
+        assertTrue(UpdateCheckJobService.shouldNotify("1.0.0", "1.0.2", "1.0.1", "1.0.1"));
+        assertFalse(UpdateCheckJobService.shouldNotify("1.0.2", "1.0.1", "", ""));
+        assertFalse(UpdateCheckJobService.shouldNotify("1.0.0", "invalid", "", ""));
+    }
 }

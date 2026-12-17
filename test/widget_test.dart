@@ -76,6 +76,8 @@ void main() {
         case 'saveUpdatePrefs':
         case 'cleanupOldApks':
           return true;
+        case 'consumeUpdateTrigger':
+          return false;
         case 'consumeDashboardIntro':
           return true;
         default:

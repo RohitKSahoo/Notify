@@ -218,4 +218,8 @@ class NativeBridge {
   Future<void> cleanupOldApks({String? keepFileName}) async {
     await _method.invokeMethod('cleanupOldApks', {'keepFileName': keepFileName});
   }
+
+  Future<bool> consumeUpdateTrigger() async {
+    return await _method.invokeMethod<bool>('consumeUpdateTrigger') ?? false;
+  }
 }
