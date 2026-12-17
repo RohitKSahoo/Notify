@@ -229,7 +229,7 @@ class _AppsScreenState extends State<AppsScreen> {
           ),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? _AppsSkeletonList(onlyAddedPage: widget.onlyAddedPage)
               : filtered.isEmpty
                   ? Center(
                       child: Text(
@@ -358,6 +358,109 @@ class _FilterPill extends StatelessWidget {
               fontWeight: FontWeight.w600,
               color: selected ? NotifyTheme.creamInk : NotifyTheme.textPrimary,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppsSkeletonList extends StatefulWidget {
+  final bool onlyAddedPage;
+
+  const _AppsSkeletonList({required this.onlyAddedPage});
+
+  @override
+  State<_AppsSkeletonList> createState() => _AppsSkeletonListState();
+}
+
+class _AppsSkeletonListState extends State<_AppsSkeletonList>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.35, end: 0.78).animate(
+        CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
+      ),
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          8,
+          4,
+          8,
+          widget.onlyAddedPage ? 24 : 96,
+        ),
+        itemCount: 10,
+        separatorBuilder: (context, index) => Divider(
+          height: 1,
+          indent: 68,
+          endIndent: 16,
+          color: NotifyTheme.borderDark.withValues(alpha: 0.45),
+        ),
+        itemBuilder: (context, index) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: NotifyTheme.surfaceElevated,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: index.isEven ? 140 : 110,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: NotifyTheme.surfaceElevated,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      width: 64,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: NotifyTheme.surfaceElevated,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                width: 44,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: NotifyTheme.surfaceElevated,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ],
           ),
         ),
       ),
