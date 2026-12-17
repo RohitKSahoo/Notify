@@ -103,16 +103,8 @@ class _DashboardScreenState extends State<DashboardScreen>
       NativeBridge.instance.getSystemStatus(),
       NativeBridge.instance.getGlobalSettings(),
       NativeBridge.instance.getAnnouncementHistory(limit: 5),
-      if (_appIcons.isEmpty) NativeBridge.instance.getInstalledApplications(),
     ]);
     if (!mounted) return;
-    if (results.length > 3) {
-      final apps = results[3] as List<AppConfig>;
-      _appIcons = {
-        for (final a in apps)
-          if (a.iconBytes != null) a.packageName: a.iconBytes!,
-      };
-    }
     setState(() {
       _status = results[0] as SystemStatus;
       _settings = results[1] as GlobalSettings;
@@ -120,10 +112,25 @@ class _DashboardScreenState extends State<DashboardScreen>
       _loading = false;
     });
 
+    if (_recent.isNotEmpty && _appIcons.isEmpty) {
+      _loadIconsInBackground();
+    }
+
     if (!_hasPlayedThisLaunch) {
       _hasPlayedThisLaunch = true;
       _introCtrl.forward(from: 0.0);
     }
+  }
+
+  Future<void> _loadIconsInBackground() async {
+    final apps = await NativeBridge.instance.getInstalledApplications();
+    if (!mounted) return;
+    setState(() {
+      _appIcons = {
+        for (final a in apps)
+          if (a.iconBytes != null) a.packageName: a.iconBytes!,
+      };
+    });
   }
 
   Future<void> _updateSettings(GlobalSettings updated) async {
@@ -540,7 +547,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                         ),
                       ),
                       child: const Text(
-                        'No announcements recorded yet. Select apps and tap "Test Voice" to verify.',
+                        'No announcements recorded yet.',
                         style: TextStyle(color: NotifyTheme.creamMuted),
                       ),
                     )

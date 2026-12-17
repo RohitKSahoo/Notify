@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,8 +9,10 @@ import 'screens/history_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/native_bridge.dart';
+import 'services/update_service.dart';
 import 'theme/notify_dock_icons.dart';
 import 'theme/notify_theme.dart';
+import 'widgets/update_dialog.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -111,8 +114,38 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   bool _dockVisible = true;
   double _scrollAccumulator = 0.0;
+  StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
 
   static const _titles = ['Notify', 'Applications', 'History', 'Settings'];
+
+  @override
+  void initState() {
+    super.initState();
+    _eventSub = NativeBridge.instance.events.listen((event) {
+      if (event['type'] == 'open_update_dialog') {
+        _openUpdateDialog(force: true);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdatesOnStart());
+  }
+
+  @override
+  void dispose() {
+    _eventSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkUpdatesOnStart() async {
+    final triggered = await NativeBridge.instance.consumeUpdateTrigger();
+    await _openUpdateDialog(force: triggered);
+  }
+
+  Future<void> _openUpdateDialog({required bool force}) async {
+    final info = await UpdateService.instance.checkForUpdates(force: force);
+    if (mounted && info.hasUpdate) {
+      await showUpdateDialog(context, info);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

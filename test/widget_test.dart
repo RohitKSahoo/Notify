@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notify/main.dart';
 import 'package:notify/models/models.dart';
+import 'package:notify/services/update_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -62,6 +63,21 @@ void main() {
           return ['en-US'];
         case 'getAvailableVoices':
           return <dynamic>[];
+        case 'getUpdatePrefs':
+          return <String, dynamic>{
+            'versionName': '1.0.0',
+            'supportedAbis': ['arm64-v8a'],
+            'cacheDir': '',
+            'etag': '"abc"',
+            'lastCheckedAt': DateTime.now().millisecondsSinceEpoch,
+            'cachedJson': '{"tag_name":"v1.0.0","assets":[]}',
+            'skippedVersion': '',
+          };
+        case 'saveUpdatePrefs':
+        case 'cleanupOldApks':
+          return true;
+        case 'consumeUpdateTrigger':
+          return false;
         case 'consumeDashboardIntro':
           return true;
         default:
@@ -171,5 +187,34 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.byType(FilledButton), findsOneWidget);
+  });
+
+  test('UpdateService SemVer, ABI selection, and SHA-256 parsing', () {
+    expect(UpdateService.isNewerVersion('1.0.0', '1.0.1'), isTrue);
+    expect(UpdateService.isNewerVersion('1.0.0', 'v1.2.0'), isTrue);
+    expect(UpdateService.isNewerVersion('1.2.0', '1.0.9'), isFalse);
+    expect(UpdateService.isNewerVersion('1.2.0-beta.1', '1.2.0'), isTrue);
+    expect(UpdateService.isNewerVersion('1.2.0', '1.2.0-beta.1'), isFalse);
+    expect(UpdateService.isNewerVersion('1.0.0', 'invalid-tag'), isFalse);
+
+    final assets = [
+      {'name': 'Notify-armeabi-v7a.apk', 'browser_download_url': 'https://x/v7a'},
+      {'name': 'Notify-arm64-v8a.apk', 'browser_download_url': 'https://x/arm64'},
+      {'name': 'Notify-universal.apk', 'browser_download_url': 'https://x/uni'},
+    ];
+    expect(
+      UpdateService.selectBestApkAsset(assets, ['arm64-v8a', 'armeabi-v7a'])?['name'],
+      'Notify-arm64-v8a.apk',
+    );
+    expect(
+      UpdateService.selectBestApkAsset(assets, ['riscv64'])?['name'],
+      'Notify-universal.apk',
+    );
+
+    const hash = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    expect(
+      UpdateService.extractExpectedSha256({'digest': 'sha256:$hash'}),
+      hash,
+    );
   });
 }
