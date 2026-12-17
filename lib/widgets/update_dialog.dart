@@ -308,52 +308,62 @@ class _ReleaseNotesView extends StatelessWidget {
       height: 1.45,
     );
 
+    var skippingSection = false;
+    final bulletTitleRegex = RegExp(r'^\*\*(.+?):?\*\*\s*:?.*$');
+
     for (final rawLine in lines) {
       final line = rawLine.trim();
       if (line.isEmpty) {
-        if (widgets.isNotEmpty) {
+        if (!skippingSection && widgets.isNotEmpty) {
           widgets.add(const SizedBox(height: 6));
         }
         continue;
       }
 
-      if (line.startsWith('### ')) {
+      if (line.startsWith('#')) {
+        final heading = line.replaceFirst(RegExp(r'^#{1,3}\s+'), '').trim();
+        final lower = heading.toLowerCase();
+        if (lower == 'install' ||
+            lower.startsWith('install ') ||
+            lower.startsWith('download')) {
+          skippingSection = true;
+          continue;
+        }
+        skippingSection = false;
+        if (lower.startsWith("what's new")) {
+          continue;
+        }
         widgets.add(
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 4),
             child: Text.rich(
               TextSpan(
-                style: const TextStyle(
-                  fontSize: 13,
+                style: TextStyle(
+                  fontSize: line.startsWith('### ') ? 13 : 14.5,
                   fontWeight: FontWeight.w700,
-                  color: NotifyTheme.coral,
+                  color: line.startsWith('### ')
+                      ? NotifyTheme.coral
+                      : NotifyTheme.textPrimary,
                 ),
-                children: parseInline(line.substring(4).trim(), bodyStyle),
+                children: parseInline(heading, bodyStyle),
               ),
             ),
           ),
         );
-      } else if (line.startsWith('## ') || line.startsWith('# ')) {
-        final content = line.replaceFirst(RegExp(r'^#{1,3}\s+'), '').trim();
+        continue;
+      }
+
+      if (skippingSection) continue;
+
+      if (line.startsWith('- ') || line.startsWith('* ')) {
+        var bullet = line.substring(2).trim();
+        final titleMatch = bulletTitleRegex.firstMatch(bullet);
+        if (titleMatch != null && titleMatch.group(1) != null) {
+          bullet = titleMatch.group(1)!.replaceAll(RegExp(r':$'), '').trim();
+        }
         widgets.add(
           Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 4),
-            child: Text.rich(
-              TextSpan(
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: NotifyTheme.textPrimary,
-                ),
-                children: parseInline(content, bodyStyle),
-              ),
-            ),
-          ),
-        );
-      } else if (line.startsWith('- ') || line.startsWith('* ')) {
-        widgets.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 5),
+            padding: const EdgeInsets.only(bottom: 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -371,8 +381,8 @@ class _ReleaseNotesView extends StatelessWidget {
                 Expanded(
                   child: Text.rich(
                     TextSpan(
-                      style: bodyStyle,
-                      children: parseInline(line.substring(2).trim(), bodyStyle),
+                      style: bodyStyle.copyWith(color: NotifyTheme.textPrimary),
+                      children: parseInline(bullet, bodyStyle),
                     ),
                   ),
                 ),
