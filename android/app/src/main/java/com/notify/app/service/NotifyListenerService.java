@@ -44,7 +44,7 @@ public class NotifyListenerService extends NotificationListenerService {
             return;
         }
 
-        boolean isCallCategory = Notification.CATEGORY_CALL.equals(notification.category);
+        boolean isCallCategory = isCallNotification(notification);
         if (!isCallCategory && (notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) {
             return;
         }
@@ -53,13 +53,13 @@ public class NotifyListenerService extends NotificationListenerService {
         NotifyRepository repo = NotifyRepository.getInstance(this);
         GlobalSettings settings = repo.getGlobalSettings();
 
-        // Never speak over an active phone/VoIP call.
-        if (DeviceStateHelper.isInActiveCall(this)) {
+        if (isCallCategory) {
+            handleVoipCallNotification(sbn, notification, packageName, repo, settings);
             return;
         }
 
-        if (isCallCategory) {
-            handleVoipCallNotification(sbn, notification, packageName, repo, settings);
+        // Never speak normal notifications over an active phone/VoIP call.
+        if (DeviceStateHelper.isInActiveCall(this)) {
             return;
         }
 
@@ -140,39 +140,66 @@ public class NotifyListenerService extends NotificationListenerService {
             return;
         }
         String key = sbn.getKey();
-        if (!activeCallKeys.add(key)) {
+        NotificationContentExtractor.CallInfo callInfo =
+                NotificationContentExtractor.extractCallInfo(notification);
+        if (callInfo.callType == 2 || isOngoingCallOnlyActions(notification)) {
+            // CALL_TYPE_ONGOING or Hang-up-only actions: user answered the VoIP call.
+            activeCallKeys.remove(key);
+            AnnouncementQueueManager.getInstance(this).stopByNotificationKey(key);
             return;
         }
-
-        String ringerMode = DeviceStateHelper.getRingerMode(this);
-        String dndMode = DeviceStateHelper.getDndMode(this);
-        String audioRoute = DeviceStateHelper.getCurrentAudioRoute(this);
-        boolean isLocked = DeviceStateHelper.isDeviceLocked(this);
-        if (settings.onlyWhenLocked) {
-            if (!isLocked) return;
-        } else {
-            if (!"off".equals(dndMode) && !"unknown".equals(dndMode) && !settings.announceInDnd) {
-                return;
-            }
-            if ("off".equals(dndMode) && !"normal".equals(ringerMode) && !settings.announceInSilent) {
-                return;
-            }
-        }
-        if ("private_only".equals(settings.bluetoothPreference) && "speaker".equals(audioRoute)) {
-            return;
-        }
-        if (!NotificationFilter.isWithinActiveSchedule(repo.getSchedules(), "", Calendar.getInstance())) {
+        if (activeCallKeys.contains(key)) {
             return;
         }
 
         DiagnosticsStore.increment(this, "detected");
         String appName = resolveAppName(packageName, repo.getAppRule(packageName));
-        NotificationContentExtractor.ExtractedContent extracted =
-                NotificationContentExtractor.extract(notification.extras);
+
+        String ringerMode = DeviceStateHelper.getRingerMode(this);
+        String dndMode = DeviceStateHelper.getDndMode(this);
+        String audioRoute = DeviceStateHelper.getCurrentAudioRoute(this);
+        boolean isLocked = DeviceStateHelper.isDeviceLocked(this);
+        String rejectReason = "";
+        if (settings.onlyWhenLocked) {
+            if (!isLocked) rejectReason = "device_unlocked";
+        } else {
+            if (!"off".equals(dndMode) && !"unknown".equals(dndMode) && !settings.announceInDnd) {
+                rejectReason = "dnd_blocked";
+            } else if ("off".equals(dndMode) && !"normal".equals(ringerMode) && !settings.announceInSilent) {
+                rejectReason = "silent_blocked";
+            }
+        }
+        if (rejectReason.isEmpty()
+                && "private_only".equals(settings.bluetoothPreference)
+                && "speaker".equals(audioRoute)) {
+            rejectReason = "private_audio_required";
+        }
+        if (rejectReason.isEmpty()
+                && !NotificationFilter.isWithinActiveSchedule(repo.getSchedules(), "", Calendar.getInstance())) {
+            rejectReason = "outside_schedule";
+        }
+        if (!rejectReason.isEmpty()) {
+            DiagnosticsStore.increment(this, "filtered");
+            repo.insertHistory(
+                    packageName,
+                    appName,
+                    System.currentTimeMillis(),
+                    "call",
+                    "filtered",
+                    rejectReason,
+                    null);
+            return;
+        }
+
+        if (!activeCallKeys.add(key)) {
+            return;
+        }
+
         String spokenText = formatVoipCallAnnouncement(
                 appName,
                 settings.announceCallerName,
-                extracted.title);
+                callInfo.callerName,
+                callInfo.isVideo);
 
         AnnouncementQueueManager.getInstance(this).enqueue(
                 new AnnouncementQueueManager.QueueItem(
@@ -184,19 +211,81 @@ public class NotifyListenerService extends NotificationListenerService {
                         true,
                         true,
                         0.0,
-                        0.0));
+                        0.0,
+                        true));
+    }
+
+    private static boolean isCallNotification(Notification notification) {
+        if (Notification.CATEGORY_CALL.equals(notification.category)) {
+            return true;
+        }
+        if (notification.extras != null) {
+            String template = notification.extras.getString(Notification.EXTRA_TEMPLATE);
+            if (template != null && template.contains("CallStyle")) {
+                return true;
+            }
+            if (notification.extras.containsKey("android.callType")) {
+                return true;
+            }
+        }
+        return hasIncomingCallActions(notification);
+    }
+
+    private static boolean hasIncomingCallActions(Notification notification) {
+        if (notification.actions == null || notification.actions.length < 2) {
+            return false;
+        }
+        boolean hasAnswer = false;
+        boolean hasDecline = false;
+        for (Notification.Action action : notification.actions) {
+            if (action == null || action.title == null) continue;
+            String t = action.title.toString().toLowerCase(java.util.Locale.ROOT);
+            if (t.contains("answer") || t.contains("accept") || t.contains("join")) {
+                hasAnswer = true;
+            } else if (t.contains("decline") || t.contains("reject") || t.contains("ignore") || t.contains("dismiss")) {
+                hasDecline = true;
+            }
+        }
+        return hasAnswer && hasDecline;
+    }
+
+    private static boolean isOngoingCallOnlyActions(Notification notification) {
+        if (notification.actions == null || notification.actions.length == 0) {
+            return false;
+        }
+        boolean hasAnswer = false;
+        boolean hasHangUp = false;
+        for (Notification.Action action : notification.actions) {
+            if (action == null || action.title == null) continue;
+            String t = action.title.toString().toLowerCase(java.util.Locale.ROOT);
+            if (t.contains("answer") || t.contains("accept")) {
+                hasAnswer = true;
+            } else if (t.contains("hang up") || t.contains("end call") || t.contains("leave")) {
+                hasHangUp = true;
+            }
+        }
+        return hasHangUp && !hasAnswer;
     }
 
     public static String formatVoipCallAnnouncement(
             String appName,
             boolean includeCallerName,
             String callerName) {
+        return formatVoipCallAnnouncement(appName, includeCallerName, callerName, false);
+    }
+
+    public static String formatVoipCallAnnouncement(
+            String appName,
+            boolean includeCallerName,
+            String callerName,
+            boolean isVideo) {
         String safeApp = appName == null || appName.trim().isEmpty() ? "App" : appName.trim();
         String safeCaller = callerName == null ? "" : callerName.trim();
+        String callKind = isVideo ? " video call" : " audio call";
         if (!includeCallerName || safeCaller.isEmpty()) {
-            return "Incoming " + safeApp + " call.";
+            return "Incoming " + safeApp + callKind + ".";
         }
-        return "Incoming " + safeApp + " call from " + safeCaller + ".";
+        return "Incoming " + safeApp + callKind + " from " + safeCaller + ".";
     }
 
     @Override

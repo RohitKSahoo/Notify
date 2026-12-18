@@ -6,8 +6,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
 
+import java.util.Locale;
+
 /**
- * Extracts title/sender and body text from Android Notification extras, including MessagingStyle.
+ * Extracts title/sender and body text from Android Notification extras, including MessagingStyle and CallStyle.
  */
 public final class NotificationContentExtractor {
     private NotificationContentExtractor() {}
@@ -213,6 +215,75 @@ public final class NotificationContentExtractor {
             }
         }
         return sb.toString();
+    }
+
+    public static class CallInfo {
+        public final String callerName;
+        public final boolean isVideo;
+        public final int callType; // 1=incoming, 2=ongoing, 3=screening, -1=unknown
+
+        public CallInfo(String callerName, boolean isVideo, int callType) {
+            this.callerName = callerName == null ? "" : callerName.trim();
+            this.isVideo = isVideo;
+            this.callType = callType;
+        }
+    }
+
+    public static CallInfo extractCallInfo(Notification notification) {
+        if (notification == null) {
+            return new CallInfo("", false, -1);
+        }
+        CharSequence[] actionTitles = null;
+        if (notification.actions != null && notification.actions.length > 0) {
+            actionTitles = new CharSequence[notification.actions.length];
+            for (int i = 0; i < notification.actions.length; i++) {
+                actionTitles[i] = notification.actions[i] != null
+                        ? notification.actions[i].title
+                        : null;
+            }
+        }
+        return extractCallInfo(notification.extras, actionTitles);
+    }
+
+    static CallInfo extractCallInfo(Bundle extras, CharSequence[] actionTitles) {
+        if (extras == null) {
+            return new CallInfo("", false, -1);
+        }
+        int callType = extras.getInt("android.callType", -1);
+        String callerName = "";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Object personObj = extras.get("android.callPerson");
+            if (personObj instanceof Person) {
+                CharSequence name = ((Person) personObj).getName();
+                if (name != null && name.length() > 0) {
+                    callerName = name.toString().trim();
+                }
+            }
+        }
+        if (callerName.isEmpty()) {
+            callerName = charSeq(extras.getCharSequence(Notification.EXTRA_TITLE));
+        }
+
+        boolean isVideo = isVideoCall(
+                extras.getBoolean("android.callIsVideo", false),
+                charSeq(extras.getCharSequence(Notification.EXTRA_TEXT)),
+                actionTitles);
+        return new CallInfo(callerName, isVideo, callType);
+    }
+
+    static boolean isVideoCall(boolean isVideoExtra, String extraText, CharSequence[] actionTitles) {
+        if (isVideoExtra) return true;
+        if (extraText != null && extraText.toLowerCase(Locale.ROOT).contains("video")) {
+            return true;
+        }
+        if (actionTitles != null) {
+            for (CharSequence t : actionTitles) {
+                if (t != null && t.toString().toLowerCase(Locale.ROOT).contains("video")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String charSeq(CharSequence cs) {

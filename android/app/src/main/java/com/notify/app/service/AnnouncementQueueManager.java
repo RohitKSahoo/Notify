@@ -51,6 +51,8 @@ public class AnnouncementQueueManager {
         public final boolean recordHistory;
         public final double speechRateOverride;
         public final double speechPitchOverride;
+        public final boolean repeatUntilStopped;
+        public final int repeatCount;
 
         public QueueItem(
                 String packageName,
@@ -83,6 +85,37 @@ public class AnnouncementQueueManager {
                 boolean recordHistory,
                 double speechRateOverride,
                 double speechPitchOverride) {
+            this(notificationKey, packageName, appName, mode, spokenText, priority,
+                    recordHistory, speechRateOverride, speechPitchOverride, false, 0);
+        }
+
+        public QueueItem(
+                String notificationKey,
+                String packageName,
+                String appName,
+                String mode,
+                String spokenText,
+                boolean priority,
+                boolean recordHistory,
+                double speechRateOverride,
+                double speechPitchOverride,
+                boolean repeatUntilStopped) {
+            this(notificationKey, packageName, appName, mode, spokenText, priority,
+                    recordHistory, speechRateOverride, speechPitchOverride, repeatUntilStopped, 0);
+        }
+
+        public QueueItem(
+                String notificationKey,
+                String packageName,
+                String appName,
+                String mode,
+                String spokenText,
+                boolean priority,
+                boolean recordHistory,
+                double speechRateOverride,
+                double speechPitchOverride,
+                boolean repeatUntilStopped,
+                int repeatCount) {
             this.utteranceId = UUID.randomUUID().toString();
             this.notificationKey = notificationKey;
             this.packageName = packageName;
@@ -93,10 +126,14 @@ public class AnnouncementQueueManager {
             this.recordHistory = recordHistory;
             this.speechRateOverride = speechRateOverride;
             this.speechPitchOverride = speechPitchOverride;
+            this.repeatUntilStopped = repeatUntilStopped;
+            this.repeatCount = repeatCount;
         }
     }
 
     private static final int MAX_QUEUE_SIZE = 20;
+    private static final int MAX_CALL_REPEATS = 8;
+    private static final long CALL_REPEAT_DELAY_MS = 3000L;
     private static volatile AnnouncementQueueManager instance;
 
     private final Context appContext;
@@ -112,6 +149,9 @@ public class AnnouncementQueueManager {
     private int ttsInitRetryCount = 0;
     private boolean isSpeaking = false;
     private Integer savedVolumeToRestore = null;
+    private Integer savedRingVolumeToRestore = null;
+    private String pendingRepeatKey = null;
+    private Runnable pendingRepeatRunnable = null;
     private PowerManager.WakeLock wakeLock;
     private AudioFocusRequest focusRequest;
     private Ringtone activeCallRingtone;
@@ -252,6 +292,7 @@ public class AnnouncementQueueManager {
     }
 
     public synchronized void stopCurrent() {
+        cancelPendingCallRepeat();
         stopCallRing();
         if (tts != null && ttsReady) {
             tts.stop();
@@ -259,6 +300,7 @@ public class AnnouncementQueueManager {
         activeUtterances.clear();
         isSpeaking = false;
         abandonAudioFocus();
+        restoreRingVolumeIfNeeded();
         if (queue.isEmpty()) {
             restoreVolumeIfNeeded();
             releaseWakeLock();
@@ -277,6 +319,9 @@ public class AnnouncementQueueManager {
 
     public synchronized void stopByNotificationKey(String notificationKey) {
         if (notificationKey == null || notificationKey.isEmpty()) return;
+        if (notificationKey.equals(pendingRepeatKey)) {
+            cancelPendingCallRepeat();
+        }
         boolean removed = queue.removeIf(item -> notificationKey.equals(item.notificationKey));
         boolean isActive = false;
         for (QueueItem item : activeUtterances.values()) {
@@ -287,12 +332,16 @@ public class AnnouncementQueueManager {
         }
         if (isActive) {
             stopCurrent();
-        } else if (removed) {
-            emitStateChanged();
+        } else {
+            restoreRingVolumeIfNeeded();
+            if (removed) {
+                emitStateChanged();
+            }
         }
     }
 
     public synchronized void clearQueue() {
+        cancelPendingCallRepeat();
         stopCallRing();
         queue.clear();
         if (tts != null && ttsReady) {
@@ -301,6 +350,7 @@ public class AnnouncementQueueManager {
         activeUtterances.clear();
         isSpeaking = false;
         abandonAudioFocus();
+        restoreRingVolumeIfNeeded();
         restoreVolumeIfNeeded();
         releaseWakeLock();
         emitStateChanged();
@@ -386,6 +436,7 @@ public class AnnouncementQueueManager {
         if (!ttsReady || isSpeaking || queue.isEmpty()) {
             if (!isSpeaking && queue.isEmpty() && activeCallRingtone == null) {
                 abandonAudioFocus();
+                restoreRingVolumeIfNeeded();
                 restoreVolumeIfNeeded();
                 releaseWakeLock();
             }
@@ -414,7 +465,11 @@ public class AnnouncementQueueManager {
             }
         }
 
-        if (!requestAudioFocus()) {
+        QueueItem peek = queue.peekFirst();
+        if (peek == null) return;
+        boolean isCall = "call".equals(peek.mode);
+
+        if (!requestAudioFocus() && !isCall) {
             DiagnosticsStore.increment(appContext, "audioFocusFailures");
             QueueItem failed = queue.pollFirst();
             if (failed != null && failed.recordHistory) {
@@ -436,6 +491,9 @@ public class AnnouncementQueueManager {
         if (next == null) return;
 
         applySpeechSettings(settings, next.speechRateOverride, next.speechPitchOverride);
+        if ("call".equals(next.mode)) {
+            duckRingVolumeIfPermitted();
+        }
         acquireWakeLock();
         isSpeaking = true;
         DiagnosticsStore.increment(appContext, "attempted");
@@ -483,15 +541,86 @@ public class AnnouncementQueueManager {
         emitStateChanged();
         if (finished != null && "call".equals(finished.mode)) {
             synchronized (this) {
+                restoreRingVolumeIfNeeded();
                 if (queue.isEmpty()) {
                     abandonAudioFocus();
                 }
             }
-            if (success) {
+            if (success && finished.repeatUntilStopped
+                    && finished.repeatCount < MAX_CALL_REPEATS
+                    && !isInCellularCall()) {
+                scheduleCallRepeat(finished);
+            } else if (success) {
                 playSilentCallRingIfNeeded();
             }
         }
         mainHandler.postDelayed(this::processNext, Math.max(0, pauseMs));
+    }
+
+    private boolean isInCellularCall() {
+        return audioManager != null && audioManager.getMode() == AudioManager.MODE_IN_CALL;
+    }
+
+    private synchronized void scheduleCallRepeat(QueueItem finished) {
+        cancelPendingCallRepeat();
+        pendingRepeatKey = finished.notificationKey;
+        pendingRepeatRunnable = () -> {
+            synchronized (AnnouncementQueueManager.this) {
+                pendingRepeatKey = null;
+                pendingRepeatRunnable = null;
+                if (isInCellularCall()) {
+                    return;
+                }
+                enqueue(new QueueItem(
+                        finished.notificationKey,
+                        finished.packageName,
+                        finished.appName,
+                        finished.mode,
+                        finished.spokenText,
+                        finished.priority,
+                        false,
+                        finished.speechRateOverride,
+                        finished.speechPitchOverride,
+                        true,
+                        finished.repeatCount + 1));
+            }
+        };
+        mainHandler.postDelayed(pendingRepeatRunnable, CALL_REPEAT_DELAY_MS);
+    }
+
+    private synchronized void cancelPendingCallRepeat() {
+        if (pendingRepeatRunnable != null) {
+            mainHandler.removeCallbacks(pendingRepeatRunnable);
+            pendingRepeatRunnable = null;
+        }
+        pendingRepeatKey = null;
+    }
+
+    private void duckRingVolumeIfPermitted() {
+        if (audioManager == null || !DeviceStateHelper.hasNotificationPolicyAccess(appContext)) {
+            return;
+        }
+        try {
+            int current = audioManager.getStreamVolume(AudioManager.STREAM_RING);
+            if (current > 1) {
+                if (savedRingVolumeToRestore == null) {
+                    savedRingVolumeToRestore = current;
+                }
+                int target = Math.max(1, Math.round(current * 0.5f));
+                audioManager.setStreamVolume(AudioManager.STREAM_RING, target, 0);
+            }
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    private void restoreRingVolumeIfNeeded() {
+        if (audioManager == null || savedRingVolumeToRestore == null) return;
+        try {
+            audioManager.setStreamVolume(AudioManager.STREAM_RING, savedRingVolumeToRestore, 0);
+        } catch (SecurityException ignored) {
+        } finally {
+            savedRingVolumeToRestore = null;
+        }
     }
 
     private synchronized void drainWithStatus(String status, String errorCode) {

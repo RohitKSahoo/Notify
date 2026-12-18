@@ -104,7 +104,8 @@ public class NotifyKeepAliveService extends Service {
         return new Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("Notify is active")
                 .setContentText("Listening for selected notifications in background")
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_notify)
+                .setColor(0xFFD97757)
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build();

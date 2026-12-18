@@ -23,6 +23,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   List<TtsVoiceOption> _voices = [];
   bool _loading = true;
   bool _checkingUpdate = false;
+  bool _addQuickTileSupported = false;
   int _expandedIndex = -1;
   bool _isPreviewing = false;
   late final AnimationController _previewCtrl;
@@ -87,6 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       NativeBridge.instance.getSchedules(),
       NativeBridge.instance.getAvailableLanguages(),
       NativeBridge.instance.getAvailableVoices(language: settings.speechLanguage),
+      NativeBridge.instance.isAddQuickTileSupported(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -100,6 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         _languages = [_settings.speechLanguage, ..._languages];
       }
       _voices = results[3] as List<TtsVoiceOption>;
+      _addQuickTileSupported = results[4] as bool;
       _loading = false;
     });
   }
@@ -278,6 +281,69 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ],
               );
             }),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Material(
+          color: NotifyTheme.surfaceDark,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: NotifyTheme.borderDark),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              NativeBridge.instance.openUrl('https://rstore-three.vercel.app/');
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: NotifyTheme.coral.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.explore_outlined,
+                      size: 20,
+                      color: NotifyTheme.coral,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'More Apps by Rohit K Sahoo',
+                          style: NotifyTheme.serifHeading.copyWith(
+                            fontSize: 16.5,
+                            color: NotifyTheme.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Discover & download other projects on RStore',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: NotifyTheme.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.open_in_new_rounded,
+                    size: 18,
+                    color: NotifyTheme.coral,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -505,40 +571,50 @@ class _SettingsScreenState extends State<SettingsScreen>
         ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Row(
-            children: [
-              const Flexible(
-                child: Text(
-                  'Announce Incoming Calls',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: NotifyTheme.coral.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: NotifyTheme.coral.withValues(alpha: 0.45),
-                  ),
-                ),
-                child: const Text(
-                  'Coming Soon',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: NotifyTheme.coral,
-                  ),
-                ),
-              ),
-            ],
+          title: const Text('Announce Incoming VoIP Calls'),
+          subtitle: Text(
+            _status.dndPolicyAccessGranted
+                ? 'WhatsApp, Instagram, Telegram & more — ducks ringtone 50% and repeats until answered.'
+                : 'Works best with Do Not Disturb Policy Access to duck the ringtone by 50%.',
           ),
-          subtitle: const Text(
-            'Cellular & VoIP call announcements are coming in a future update.',
-          ),
-          value: false,
-          onChanged: null,
+          value: _settings.announceCalls,
+          onChanged: (val) async {
+            await _update(_settings.copyWith(announceCalls: val));
+            if (val && !_status.dndPolicyAccessGranted) {
+              await NativeBridge.instance.openDndPolicySettings();
+            }
+          },
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: _settings.announceCalls
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Announce Caller Name'),
+                      subtitle: const Text(
+                        'When off, announces call type without speaking the caller name.',
+                      ),
+                      value: _settings.announceCallerName,
+                      onChanged: (val) =>
+                          _update(_settings.copyWith(announceCallerName: val)),
+                    ),
+                    if (!_status.dndPolicyAccessGranted)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () =>
+                              NativeBridge.instance.openDndPolicySettings(),
+                          icon: const Icon(Icons.volume_down_outlined),
+                          label: const Text('Grant DND Access for Ringtone Ducking'),
+                        ),
+                      ),
+                  ],
+                )
+              : const SizedBox.shrink(),
         ),
         const SizedBox(height: 8),
         Row(
@@ -662,6 +738,23 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
+          title: const Text('App Notification Permission'),
+          subtitle: Text(
+            _status.postNotificationsGranted ? 'Granted' : 'Not granted',
+          ),
+          trailing: TextButton(
+            onPressed: _status.postNotificationsGranted
+                ? null
+                : () async {
+                    await NativeBridge.instance
+                        .requestPostNotificationsPermission();
+                    _load();
+                  },
+            child: Text(_status.postNotificationsGranted ? 'Granted' : 'Grant'),
+          ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
           title: const Text('Battery Optimization'),
           subtitle: Text(
             _status.ignoringBatteryOptimizations
@@ -695,6 +788,18 @@ class _SettingsScreenState extends State<SettingsScreen>
             child: const Text('Open'),
           ),
         ),
+        if (_addQuickTileSupported)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Quick Settings Tile'),
+            subtitle: const Text(
+              'Pin a Notify toggle to your Android Quick Settings shade.',
+            ),
+            trailing: TextButton(
+              onPressed: _pinQuickSettingsTile,
+              child: const Text('Pin'),
+            ),
+          ),
         const ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: Text('OEM Background Troubleshooting'),
@@ -740,6 +845,19 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
       ],
     );
+  }
+
+  Future<void> _pinQuickSettingsTile() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await NativeBridge.instance.promptAddQuickTile();
+    if (!mounted) return;
+    final msg = switch (result) {
+      'added' => 'Notify Quick Settings tile added.',
+      'already_added' => 'Notify tile is already in Quick Settings.',
+      'not_added' => 'Quick Settings tile was not added.',
+      _ => 'Quick Settings tile pinning requires Android 13 or newer.',
+    };
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _reportBug() async {
