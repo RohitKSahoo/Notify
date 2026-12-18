@@ -31,6 +31,7 @@ import com.notify.app.data.ScheduleRule;
 import com.notify.app.service.AnnouncementQueueManager;
 import com.notify.app.service.DeviceStateHelper;
 import com.notify.app.service.NotifyKeepAliveService;
+import com.notify.app.service.NotifyTileService;
 import com.notify.app.service.UpdateCheckJobService;
 
 import java.io.ByteArrayOutputStream;
@@ -222,6 +223,7 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
                 }
                 repository.updateGlobalSettings(GlobalSettings.fromMap(args));
                 NotifyKeepAliveService.syncWithSettings(context);
+                NotifyTileService.requestTileSync(context);
                 result.success(true);
                 break;
             }
@@ -396,6 +398,17 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
                 boolean triggered = pendingUpdateTrigger;
                 pendingUpdateTrigger = false;
                 result.success(triggered);
+                break;
+            }
+
+            case "isAddQuickTileSupported": {
+                result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU);
+                break;
+            }
+
+            case "promptAddQuickTile": {
+                NotifyTileService.promptAddTile(activity, status ->
+                        mainHandler.post(() -> result.success(status)));
                 break;
             }
 

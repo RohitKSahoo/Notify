@@ -23,6 +23,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   List<TtsVoiceOption> _voices = [];
   bool _loading = true;
   bool _checkingUpdate = false;
+  bool _addQuickTileSupported = false;
   int _expandedIndex = -1;
   bool _isPreviewing = false;
   late final AnimationController _previewCtrl;
@@ -87,6 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       NativeBridge.instance.getSchedules(),
       NativeBridge.instance.getAvailableLanguages(),
       NativeBridge.instance.getAvailableVoices(language: settings.speechLanguage),
+      NativeBridge.instance.isAddQuickTileSupported(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -100,6 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         _languages = [_settings.speechLanguage, ..._languages];
       }
       _voices = results[3] as List<TtsVoiceOption>;
+      _addQuickTileSupported = results[4] as bool;
       _loading = false;
     });
   }
@@ -785,6 +788,18 @@ class _SettingsScreenState extends State<SettingsScreen>
             child: const Text('Open'),
           ),
         ),
+        if (_addQuickTileSupported)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Quick Settings Tile'),
+            subtitle: const Text(
+              'Pin a Notify toggle to your Android Quick Settings shade.',
+            ),
+            trailing: TextButton(
+              onPressed: _pinQuickSettingsTile,
+              child: const Text('Pin'),
+            ),
+          ),
         const ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: Text('OEM Background Troubleshooting'),
@@ -830,6 +845,19 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
       ],
     );
+  }
+
+  Future<void> _pinQuickSettingsTile() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await NativeBridge.instance.promptAddQuickTile();
+    if (!mounted) return;
+    final msg = switch (result) {
+      'added' => 'Notify Quick Settings tile added.',
+      'already_added' => 'Notify tile is already in Quick Settings.',
+      'not_added' => 'Quick Settings tile was not added.',
+      _ => 'Quick Settings tile pinning requires Android 13 or newer.',
+    };
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _reportBug() async {

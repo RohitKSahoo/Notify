@@ -222,4 +222,13 @@ class NativeBridge {
   Future<bool> consumeUpdateTrigger() async {
     return await _method.invokeMethod<bool>('consumeUpdateTrigger') ?? false;
   }
+
+  Future<bool> isAddQuickTileSupported() async {
+    return await _method.invokeMethod<bool>('isAddQuickTileSupported') ?? false;
+  }
+
+  Future<String> promptAddQuickTile() async {
+    return await _method.invokeMethod<String>('promptAddQuickTile') ??
+        'unsupported';
+  }
 }

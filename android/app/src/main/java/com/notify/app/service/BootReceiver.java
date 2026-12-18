@@ -18,5 +18,6 @@ public class BootReceiver extends BroadcastReceiver {
                     new ComponentName(context, NotifyListenerService.class));
         }
         NotifyKeepAliveService.syncWithSettings(context);
+        NotifyTileService.requestTileSync(context);
     }
 }
