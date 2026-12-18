@@ -168,10 +168,12 @@ public class NotificationFilterTest {
                 NotifyCallScreeningService.formatCallAnnouncement(true, "Mom"));
         assertEquals("Incoming call.",
                 NotifyCallScreeningService.formatCallAnnouncement(false, "Mom"));
-        assertEquals("Incoming WhatsApp call from Rahul.",
-                NotifyListenerService.formatVoipCallAnnouncement("WhatsApp", true, "Rahul"));
-        assertEquals("Incoming WhatsApp call.",
-                NotifyListenerService.formatVoipCallAnnouncement("WhatsApp", false, "Rahul"));
+        assertEquals("Incoming WhatsApp audio call from Rahul.",
+                NotifyListenerService.formatVoipCallAnnouncement("WhatsApp", true, "Rahul", false));
+        assertEquals("Incoming WhatsApp video call from Rahul.",
+                NotifyListenerService.formatVoipCallAnnouncement("WhatsApp", true, "Rahul", true));
+        assertEquals("Incoming Instagram video call.",
+                NotifyListenerService.formatVoipCallAnnouncement("Instagram", false, "Rahul", true));
     }
 
     @Test
@@ -308,5 +310,13 @@ public class NotificationFilterTest {
         assertTrue(UpdateCheckJobService.shouldNotify("1.0.0", "1.0.2", "1.0.1", "1.0.1"));
         assertFalse(UpdateCheckJobService.shouldNotify("1.0.2", "1.0.1", "", ""));
         assertFalse(UpdateCheckJobService.shouldNotify("1.0.0", "invalid", "", ""));
+    }
+
+    @Test
+    public void extractCallInfoDetectsVideoFromExtraTextAndActions() {
+        assertTrue(NotificationContentExtractor.isVideoCall(true, "", null));
+        assertTrue(NotificationContentExtractor.isVideoCall(false, "Incoming WhatsApp video call", null));
+        assertTrue(NotificationContentExtractor.isVideoCall(false, "", new CharSequence[]{"Decline", "Answer Video"}));
+        assertFalse(NotificationContentExtractor.isVideoCall(false, "Incoming voice call", new CharSequence[]{"Decline", "Answer"}));
     }
 }
