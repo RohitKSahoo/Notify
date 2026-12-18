@@ -237,7 +237,8 @@ public class UpdateCheckJobService extends JobService {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_notify)
+                .setColor(0xFFD97757)
                 .setContentTitle("Notify Update Available")
                 .setContentText("Version v" + version + " is ready to install.")
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)

@@ -161,12 +161,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('OEM Autostart & App Battery'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Report a Bug'),
+      find.text('More Apps by Rohit K Sahoo'),
       300,
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Report a Bug'), findsOneWidget);
+    expect(find.text('More Apps by Rohit K Sahoo'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Automation'));
+    await tester.pump();
     await tester.tap(find.text('Automation'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
