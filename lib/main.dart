@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'screens/apps_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/history_screen.dart';
@@ -12,6 +11,7 @@ import 'services/native_bridge.dart';
 import 'services/update_service.dart';
 import 'theme/notify_dock_icons.dart';
 import 'theme/notify_theme.dart';
+import 'widgets/animated_splash_overlay.dart';
 import 'widgets/update_dialog.dart';
 
 void main() {
@@ -44,6 +44,7 @@ class _RootGate extends StatefulWidget {
 
 class _RootGateState extends State<_RootGate> {
   bool? _onboardingCompleted;
+  bool _showSplash = true;
 
   @override
   void initState() {
@@ -66,40 +67,28 @@ class _RootGateState extends State<_RootGate> {
 
   @override
   Widget build(BuildContext context) {
+    final Widget content;
     if (_onboardingCompleted == null) {
-      return Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: SvgPicture.asset(
-                  'assets/icon/Notify.svg',
-                  width: 72,
-                  height: 72,
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Notify',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 16),
-              const CircularProgressIndicator(),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (!_onboardingCompleted!) {
-      return OnboardingScreen(
+      content = const ColoredBox(color: NotifyTheme.bgDark);
+    } else if (!_onboardingCompleted!) {
+      content = OnboardingScreen(
         onCompleted: () => setState(() => _onboardingCompleted = true),
       );
+    } else {
+      content = const HomeShell();
     }
 
-    return const HomeShell();
+    return Stack(
+      children: [
+        content,
+        if (_showSplash)
+          AnimatedSplashOverlay(
+            onFinish: () {
+              if (mounted) setState(() => _showSplash = false);
+            },
+          ),
+      ],
+    );
   }
 }
 
