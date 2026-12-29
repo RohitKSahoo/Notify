@@ -18,16 +18,27 @@ public final class NotificationContentExtractor {
         public final String title;
         public final String text;
         public final String subject;
+        public final String accountName;
         public final boolean isSelfOnly;
 
         public ExtractedContent(String title, String text) {
-            this(title, text, "", false);
+            this(title, text, "", "", false);
         }
 
         public ExtractedContent(String title, String text, String subject, boolean isSelfOnly) {
+            this(title, text, subject, "", isSelfOnly);
+        }
+
+        public ExtractedContent(
+                String title,
+                String text,
+                String subject,
+                String accountName,
+                boolean isSelfOnly) {
             this.title = title == null ? "" : title.trim();
             this.text = text == null ? "" : text.trim();
             this.subject = subject == null ? "" : subject.trim();
+            this.accountName = accountName == null ? "" : accountName.trim();
             this.isSelfOnly = isSelfOnly;
         }
     }
@@ -65,9 +76,9 @@ public final class NotificationContentExtractor {
                 String convTitle = charSeq(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
                 String extraTitle = charSeq(extras.getCharSequence(Notification.EXTRA_TITLE));
                 boolean isGroupFlag = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false);
-                String resolvedTitle = resolveConversationTitle(isGroupFlag, convTitle, sender, extraTitle);
-                if (!msgText.isEmpty() || !resolvedTitle.isEmpty()) {
-                    return new ExtractedContent(resolvedTitle, msgText, "", false);
+                String[] resolved = resolveConversationParts(isGroupFlag, convTitle, sender, extraTitle);
+                if (!msgText.isEmpty() || !resolved[0].isEmpty()) {
+                    return new ExtractedContent(resolved[0], msgText, "", resolved[1], false);
                 }
             }
         }
@@ -174,22 +185,44 @@ public final class NotificationContentExtractor {
             String convTitle,
             String sender,
             String extraTitle) {
+        return resolveConversationParts(isGroupFlag, convTitle, sender, extraTitle)[0];
+    }
+
+    /**
+     * Returns {displayTitle, receivingAccountName}.
+     * Distinguishes real group chats from multi-account DM prefixes (e.g. Instagram "<acct>: <sender>").
+     */
+    static String[] resolveConversationParts(
+            boolean isGroupFlag,
+            String convTitle,
+            String sender,
+            String extraTitle) {
         String safeConv = convTitle == null ? "" : convTitle.trim();
         String safeSender = sender == null ? "" : sender.trim();
         String safeExtra = extraTitle == null ? "" : extraTitle.trim();
+
+        boolean isMultiAccountDm = !isGroupFlag
+                && !safeConv.isEmpty()
+                && !safeSender.isEmpty()
+                && !safeConv.equals(safeSender)
+                && safeExtra.startsWith(safeConv + ":");
+        if (isMultiAccountDm) {
+            return new String[]{safeSender, safeConv};
+        }
+
         boolean isGroup = isGroupFlag
                 || (!safeConv.isEmpty()
                         && !safeSender.isEmpty()
                         && !safeConv.equals(safeSender)
                         && !safeSender.equals(safeExtra));
         if (isGroup) {
-            if (!safeConv.isEmpty()) return safeConv;
-            if (!safeExtra.isEmpty()) return safeExtra;
-            return safeSender;
+            if (!safeConv.isEmpty()) return new String[]{safeConv, ""};
+            if (!safeExtra.isEmpty()) return new String[]{safeExtra, ""};
+            return new String[]{safeSender, ""};
         }
-        if (!safeSender.isEmpty()) return safeSender;
-        if (!safeExtra.isEmpty()) return safeExtra;
-        return safeConv;
+        if (!safeSender.isEmpty()) return new String[]{safeSender, ""};
+        if (!safeExtra.isEmpty()) return new String[]{safeExtra, ""};
+        return new String[]{safeConv, ""};
     }
 
     private static String extractSender(Bundle msgBundle) {

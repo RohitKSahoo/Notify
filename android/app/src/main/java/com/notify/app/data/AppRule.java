@@ -16,6 +16,7 @@ public class AppRule {
     public String excludedCategories; // comma-separated notification categories
     public double speechRate; // 0.0 means inherit global speech_rate
     public double speechPitch; // 0.0 means inherit global speech_pitch
+    public String triggerMode; // inherit, headphones_only, locked_only, always
     public long updatedAt;
 
     public AppRule(
@@ -42,6 +43,22 @@ public class AppRule {
             double speechRate,
             double speechPitch,
             long updatedAt) {
+        this(packageName, applicationName, isEnabled, announcementMode, priority,
+                maxLength, excludedCategories, speechRate, speechPitch, "inherit", updatedAt);
+    }
+
+    public AppRule(
+            String packageName,
+            String applicationName,
+            boolean isEnabled,
+            String announcementMode,
+            boolean priority,
+            int maxLength,
+            String excludedCategories,
+            double speechRate,
+            double speechPitch,
+            String triggerMode,
+            long updatedAt) {
         this.packageName = packageName;
         this.applicationName = applicationName;
         this.isEnabled = isEnabled;
@@ -51,6 +68,7 @@ public class AppRule {
         this.excludedCategories = excludedCategories == null ? "" : excludedCategories;
         this.speechRate = speechRate;
         this.speechPitch = speechPitch;
+        this.triggerMode = (triggerMode == null || triggerMode.isEmpty()) ? "inherit" : triggerMode;
         this.updatedAt = updatedAt;
     }
 
@@ -65,6 +83,7 @@ public class AppRule {
         map.put("excludedCategories", excludedCategories);
         map.put("speechRate", speechRate);
         map.put("speechPitch", speechPitch);
+        map.put("triggerMode", triggerMode);
         map.put("updatedAt", updatedAt);
         return map;
     }

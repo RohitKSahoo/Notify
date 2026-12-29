@@ -58,6 +58,7 @@ public class NotifyRepository {
                 s.announceCallerName = c.getInt(c.getColumnIndexOrThrow("announce_caller_name")) == 1;
                 s.onlyWhenLocked = c.getInt(c.getColumnIndexOrThrow("only_when_locked")) == 1;
                 s.keepAliveEnabled = c.getInt(c.getColumnIndexOrThrow("keep_alive_enabled")) == 1;
+                s.includeAccountName = c.getInt(c.getColumnIndexOrThrow("include_account_name")) == 1;
             }
         }
         return s;
@@ -87,6 +88,7 @@ public class NotifyRepository {
         cv.put("announce_caller_name", s.announceCallerName ? 1 : 0);
         cv.put("only_when_locked", s.onlyWhenLocked ? 1 : 0);
         cv.put("keep_alive_enabled", s.keepAliveEnabled ? 1 : 0);
+        cv.put("include_account_name", s.includeAccountName ? 1 : 0);
         db.update("global_settings", cv, "id = 1", null);
     }
 
@@ -152,6 +154,7 @@ public class NotifyRepository {
         cv.put("excluded_categories", rule.excludedCategories);
         cv.put("speech_rate", rule.speechRate);
         cv.put("speech_pitch", rule.speechPitch);
+        cv.put("trigger_mode", rule.triggerMode != null ? rule.triggerMode : "inherit");
         cv.put("updated_at", rule.updatedAt);
         return cv;
     }
@@ -167,6 +170,7 @@ public class NotifyRepository {
                 c.getString(c.getColumnIndexOrThrow("excluded_categories")),
                 c.getDouble(c.getColumnIndexOrThrow("speech_rate")),
                 c.getDouble(c.getColumnIndexOrThrow("speech_pitch")),
+                c.getString(c.getColumnIndexOrThrow("trigger_mode")),
                 c.getLong(c.getColumnIndexOrThrow("updated_at")));
     }
 

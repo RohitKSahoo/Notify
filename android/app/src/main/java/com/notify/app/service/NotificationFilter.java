@@ -135,6 +135,44 @@ public class NotificationFilter {
             boolean isDeviceLocked,
             long nowMillis,
             Calendar localCal) {
+        return evaluate(
+                selfPackage,
+                packageName,
+                appName,
+                title,
+                text,
+                subject,
+                "",
+                category,
+                settings,
+                appRule,
+                schedules,
+                ringerMode,
+                dndMode,
+                audioRoute,
+                isDeviceLocked,
+                nowMillis,
+                localCal);
+    }
+
+    public synchronized FilterResult evaluate(
+            String selfPackage,
+            String packageName,
+            String appName,
+            String title,
+            String text,
+            String subject,
+            String accountName,
+            String category,
+            GlobalSettings settings,
+            AppRule appRule,
+            List<ScheduleRule> schedules,
+            String ringerMode,
+            String dndMode,
+            String audioRoute,
+            boolean isDeviceLocked,
+            long nowMillis,
+            Calendar localCal) {
 
         if (!settings.masterEnabled || settings.isPaused) {
             return FilterResult.reject("none", settings.isPaused ? "paused" : "master_disabled");
@@ -160,30 +198,14 @@ public class NotificationFilter {
             return FilterResult.reject(effectiveMode, "excluded_category");
         }
 
-        if (settings.onlyWhenLocked) {
-            if (!isDeviceLocked) {
-                return FilterResult.reject(effectiveMode, "device_unlocked");
-            }
-            // When locked in lock-screen-only mode, always announce regardless of Silent or DND.
-        } else {
-            // Device mode checks (DND takes precedence over Silent/Vibrate)
-            if (!"off".equals(dndMode) && !"unknown".equals(dndMode)) {
-                if (!settings.announceInDnd) {
-                    return FilterResult.reject(effectiveMode, "dnd_blocked");
-                }
-            } else if (!"normal".equals(ringerMode)) {
-                if (!settings.announceInSilent) {
-                    return FilterResult.reject(effectiveMode, "silent_blocked");
-                }
-            }
+        String contextReject = evaluateContextGate(
+                appRule.triggerMode, settings, ringerMode, dndMode, audioRoute, isDeviceLocked);
+        if (!contextReject.isEmpty()) {
+            return FilterResult.reject(effectiveMode, contextReject);
         }
 
         if (!isWithinActiveSchedule(schedules, packageName, localCal)) {
             return FilterResult.reject(effectiveMode, "outside_schedule");
-        }
-
-        if ("private_only".equals(settings.bluetoothPreference) && "speaker".equals(audioRoute)) {
-            return FilterResult.reject(effectiveMode, "private_audio_required");
         }
 
         String safeApp = appName == null || appName.trim().isEmpty() ? packageName : appName.trim();
@@ -214,13 +236,56 @@ public class NotificationFilter {
         }
 
         int maxLength = appRule.maxLength > 0 ? appRule.maxLength : settings.maximumTextLength;
+        String safeAccount = accountName == null ? "" : accountName.trim();
+        String effectiveAppName = (settings.includeAccountName && !safeAccount.isEmpty())
+                ? safeApp + " on " + safeAccount
+                : safeApp;
         String titleWithSubject = buildEffectiveTitle(packageName, effectiveMode, safeTitle, safeSubject);
-        String speech = formatSpeech(effectiveMode, safeApp, titleWithSubject, safeText, maxLength);
+        String speech = formatSpeech(effectiveMode, effectiveAppName, titleWithSubject, safeText, maxLength);
         if (speech.isEmpty()) {
             return FilterResult.reject(effectiveMode, "empty_speech");
         }
 
         return FilterResult.allow(effectiveMode, speech);
+    }
+
+    /**
+     * Evaluates lock-screen, Silent/DND, and external audio output gates using per-app override or global settings.
+     */
+    public static String evaluateContextGate(
+            String triggerMode,
+            GlobalSettings settings,
+            String ringerMode,
+            String dndMode,
+            String audioRoute,
+            boolean isDeviceLocked) {
+        String mode = (triggerMode == null || triggerMode.isEmpty()) ? "inherit" : triggerMode;
+        if ("always".equals(mode)) {
+            return "";
+        }
+        if ("headphones_only".equals(mode)) {
+            return "speaker".equals(audioRoute) ? "private_audio_required" : "";
+        }
+        if ("locked_only".equals(mode)) {
+            return isDeviceLocked ? "" : "device_unlocked";
+        }
+        // "inherit": follow global settings
+        if ("private_only".equals(settings.bluetoothPreference) && "speaker".equals(audioRoute)) {
+            return "private_audio_required";
+        }
+        if (settings.onlyWhenLocked) {
+            return isDeviceLocked ? "" : "device_unlocked";
+        }
+        if (!"off".equals(dndMode) && !"unknown".equals(dndMode)) {
+            if (!settings.announceInDnd) {
+                return "dnd_blocked";
+            }
+        } else if (!"normal".equals(ringerMode)) {
+            if (!settings.announceInSilent) {
+                return "silent_blocked";
+            }
+        }
+        return "";
     }
 
     public static boolean isCategoryExcluded(String category, String excludedCsv) {

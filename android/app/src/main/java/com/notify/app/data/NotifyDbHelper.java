@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper;
  */
 public class NotifyDbHelper extends SQLiteOpenHelper {
     public static final String DB_NAME = "notify.db";
-    private static final int DB_VERSION = 7;
+    private static final int DB_VERSION = 9;
 
     public NotifyDbHelper(Context context) {
         super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
@@ -28,6 +28,7 @@ public class NotifyDbHelper extends SQLiteOpenHelper {
                         "excluded_categories TEXT NOT NULL DEFAULT ''," +
                         "speech_rate REAL NOT NULL DEFAULT 0.0," +
                         "speech_pitch REAL NOT NULL DEFAULT 0.0," +
+                        "trigger_mode TEXT NOT NULL DEFAULT 'inherit'," +
                         "updated_at INTEGER NOT NULL DEFAULT 0" +
                         ")");
 
@@ -54,7 +55,8 @@ public class NotifyDbHelper extends SQLiteOpenHelper {
                         "announce_calls INTEGER NOT NULL DEFAULT 0," +
                         "announce_caller_name INTEGER NOT NULL DEFAULT 1," +
                         "only_when_locked INTEGER NOT NULL DEFAULT 1," +
-                        "keep_alive_enabled INTEGER NOT NULL DEFAULT 1" +
+                        "keep_alive_enabled INTEGER NOT NULL DEFAULT 1," +
+                        "include_account_name INTEGER NOT NULL DEFAULT 0" +
                         ")");
 
         db.execSQL("INSERT INTO global_settings (id) VALUES (1)");
@@ -108,6 +110,12 @@ public class NotifyDbHelper extends SQLiteOpenHelper {
         }
         if (oldVersion < 7) {
             db.execSQL("ALTER TABLE global_settings ADD COLUMN speech_voice TEXT NOT NULL DEFAULT ''");
+        }
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE apps ADD COLUMN trigger_mode TEXT NOT NULL DEFAULT 'inherit'");
+        }
+        if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE global_settings ADD COLUMN include_account_name INTEGER NOT NULL DEFAULT 0");
         }
     }
 }

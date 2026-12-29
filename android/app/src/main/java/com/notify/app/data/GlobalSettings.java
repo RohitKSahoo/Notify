@@ -28,6 +28,7 @@ public class GlobalSettings {
     public boolean announceCallerName = true;
     public boolean onlyWhenLocked = true;
     public boolean keepAliveEnabled = true;
+    public boolean includeAccountName = false;
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
@@ -52,6 +53,7 @@ public class GlobalSettings {
         map.put("announceCallerName", announceCallerName);
         map.put("onlyWhenLocked", onlyWhenLocked);
         map.put("keepAliveEnabled", keepAliveEnabled);
+        map.put("includeAccountName", includeAccountName);
         return map;
     }
 
@@ -112,6 +114,9 @@ public class GlobalSettings {
         }
         if (map.containsKey("keepAliveEnabled")) {
             s.keepAliveEnabled = Boolean.TRUE.equals(map.get("keepAliveEnabled"));
+        }
+        if (map.containsKey("includeAccountName")) {
+            s.includeAccountName = Boolean.TRUE.equals(map.get("includeAccountName"));
         }
         return s;
     }

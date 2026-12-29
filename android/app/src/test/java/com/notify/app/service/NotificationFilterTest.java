@@ -319,4 +319,72 @@ public class NotificationFilterTest {
         assertTrue(NotificationContentExtractor.isVideoCall(false, "", new CharSequence[]{"Decline", "Answer Video"}));
         assertFalse(NotificationContentExtractor.isVideoCall(false, "Incoming voice call", new CharSequence[]{"Decline", "Answer"}));
     }
+
+    @Test
+    public void evaluateContextGateSupportsPerAppTriggerOverrides() {
+        GlobalSettings settings = new GlobalSettings();
+        settings.onlyWhenLocked = true;
+        settings.bluetoothPreference = "any";
+        settings.announceInSilent = false;
+        settings.announceInDnd = false;
+
+        // Inherit locked_only blocks when unlocked
+        assertEquals("device_unlocked",
+                NotificationFilter.evaluateContextGate("inherit", settings, "normal", "off", "bluetooth", false));
+        // Per-app headphones_only allows when unlocked on bluetooth/wired, blocks on speaker
+        assertEquals("",
+                NotificationFilter.evaluateContextGate("headphones_only", settings, "silent", "priority", "bluetooth", false));
+        assertEquals("",
+                NotificationFilter.evaluateContextGate("headphones_only", settings, "normal", "off", "wired", false));
+        assertEquals("private_audio_required",
+                NotificationFilter.evaluateContextGate("headphones_only", settings, "normal", "off", "speaker", true));
+        // Per-app always bypasses lock, silent, DND, and speaker
+        assertEquals("",
+                NotificationFilter.evaluateContextGate("always", settings, "silent", "priority", "speaker", false));
+        // Global headphones_only + also require locked
+        settings.bluetoothPreference = "private_only";
+        settings.onlyWhenLocked = true;
+        assertEquals("private_audio_required",
+                NotificationFilter.evaluateContextGate("inherit", settings, "normal", "off", "speaker", true));
+        assertEquals("device_unlocked",
+                NotificationFilter.evaluateContextGate("inherit", settings, "normal", "off", "bluetooth", false));
+        assertEquals("",
+                NotificationFilter.evaluateContextGate("inherit", settings, "silent", "priority", "bluetooth", true));
+    }
+
+    @Test
+    public void extractsInstagramMultiAccountSenderAndRespectsIncludeAccountSetting() {
+        String[] dmParts = NotificationContentExtractor.resolveConversationParts(
+                false, "rohitksahoo.exe", "Saswat Mohanty", "rohitksahoo.exe: Saswat Mohanty");
+        assertEquals("Saswat Mohanty", dmParts[0]);
+        assertEquals("rohitksahoo.exe", dmParts[1]);
+
+        String[] grpParts = NotificationContentExtractor.resolveConversationParts(
+                true, "Tech Team", "Siba", "Tech Team: Siba");
+        assertEquals("Tech Team", grpParts[0]);
+        assertEquals("", grpParts[1]);
+
+        NotificationFilter filter = new NotificationFilter();
+        GlobalSettings settings = new GlobalSettings();
+        settings.onlyWhenLocked = false;
+        Calendar cal = calAt(Calendar.MONDAY, 10, 0);
+
+        settings.includeAccountName = false;
+        NotificationFilter.FilterResult defaultRes = filter.evaluate(
+                SELF_PKG, "com.instagram.android", "Instagram",
+                dmParts[0], "Hey", "", dmParts[1], "msg",
+                settings, enabledRule("app_title"), Collections.emptyList(),
+                "normal", "off", "speaker", true, 1000L, cal);
+        assertTrue(defaultRes.allowed);
+        assertEquals("Instagram notification. Saswat Mohanty", defaultRes.spokenText);
+
+        settings.includeAccountName = true;
+        NotificationFilter.FilterResult withAcctRes = filter.evaluate(
+                SELF_PKG, "com.instagram.android", "Instagram",
+                dmParts[0], "Hey", "", dmParts[1], "msg",
+                settings, enabledRule("app_title"), Collections.emptyList(),
+                "normal", "off", "speaker", true, 20_000L, cal);
+        assertTrue(withAcctRes.allowed);
+        assertEquals("Instagram on rohitksahoo.exe notification. Saswat Mohanty", withAcctRes.spokenText);
+    }
 }

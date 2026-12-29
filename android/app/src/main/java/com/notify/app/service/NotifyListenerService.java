@@ -40,11 +40,11 @@ public class NotifyListenerService extends NotificationListenerService {
         if (sbn == null || sbn.getNotification() == null) return;
 
         Notification notification = sbn.getNotification();
-        if ((notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
+        boolean isCallCategory = isCallNotification(notification);
+        if (!isCallCategory && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
             return;
         }
 
-        boolean isCallCategory = isCallNotification(notification);
         if (!isCallCategory && (notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) {
             return;
         }
@@ -87,6 +87,7 @@ public class NotifyListenerService extends NotificationListenerService {
                 extracted.title,
                 extracted.text,
                 extracted.subject,
+                extracted.accountName,
                 category,
                 settings,
                 appRule,
@@ -153,29 +154,22 @@ public class NotifyListenerService extends NotificationListenerService {
         }
 
         DiagnosticsStore.increment(this, "detected");
-        String appName = resolveAppName(packageName, repo.getAppRule(packageName));
+        AppRule appRule = repo.getAppRule(packageName);
+        String appName = resolveAppName(packageName, appRule);
 
         String ringerMode = DeviceStateHelper.getRingerMode(this);
         String dndMode = DeviceStateHelper.getDndMode(this);
         String audioRoute = DeviceStateHelper.getCurrentAudioRoute(this);
         boolean isLocked = DeviceStateHelper.isDeviceLocked(this);
-        String rejectReason = "";
-        if (settings.onlyWhenLocked) {
-            if (!isLocked) rejectReason = "device_unlocked";
-        } else {
-            if (!"off".equals(dndMode) && !"unknown".equals(dndMode) && !settings.announceInDnd) {
-                rejectReason = "dnd_blocked";
-            } else if ("off".equals(dndMode) && !"normal".equals(ringerMode) && !settings.announceInSilent) {
-                rejectReason = "silent_blocked";
-            }
-        }
+        String rejectReason = NotificationFilter.evaluateContextGate(
+                appRule != null ? appRule.triggerMode : "inherit",
+                settings,
+                ringerMode,
+                dndMode,
+                audioRoute,
+                isLocked);
         if (rejectReason.isEmpty()
-                && "private_only".equals(settings.bluetoothPreference)
-                && "speaker".equals(audioRoute)) {
-            rejectReason = "private_audio_required";
-        }
-        if (rejectReason.isEmpty()
-                && !NotificationFilter.isWithinActiveSchedule(repo.getSchedules(), "", Calendar.getInstance())) {
+                && !NotificationFilter.isWithinActiveSchedule(repo.getSchedules(), packageName, Calendar.getInstance())) {
             rejectReason = "outside_schedule";
         }
         if (!rejectReason.isEmpty()) {

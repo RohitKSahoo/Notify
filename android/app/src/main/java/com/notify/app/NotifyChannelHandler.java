@@ -6,6 +6,7 @@ import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -521,6 +522,8 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
             item.put("excludedCategories", rule != null ? rule.excludedCategories : "");
             item.put("speechRate", rule != null ? rule.speechRate : 0.0);
             item.put("speechPitch", rule != null ? rule.speechPitch : 0.0);
+            item.put("triggerMode", rule != null ? rule.triggerMode : "inherit");
+            item.put("appCategory", resolveAppCategory(info.activityInfo.applicationInfo, pkg));
             String encodedIcon = iconCache.get(pkg);
             if (encodedIcon == null) {
                 encodedIcon = encodeIcon(info.loadIcon(pm));
@@ -575,8 +578,82 @@ public class NotifyChannelHandler implements MethodChannel.MethodCallHandler, Ev
         double speechPitch = args.get("speechPitch") instanceof Number
                 ? ((Number) args.get("speechPitch")).doubleValue()
                 : 0.0;
+        String triggerMode = args.get("triggerMode") instanceof String
+                ? (String) args.get("triggerMode")
+                : "inherit";
         return new AppRule(pkg, name == null ? pkg : name, enabled, mode, priority,
-                maxLength, excluded, speechRate, speechPitch, System.currentTimeMillis());
+                maxLength, excluded, speechRate, speechPitch, triggerMode, System.currentTimeMillis());
+    }
+
+    private static final Set<String> SOCIAL_CHAT_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.plus",
+            "com.instagram.android", "com.facebook.orca", "com.facebook.katana", "com.facebook.lite",
+            "org.thoughtcrime.securesms", "com.discord", "com.Slack", "com.microsoft.teams",
+            "com.snapchat.android", "com.twitter.android", "com.reddit.frontpage",
+            "com.linkedin.android", "com.instagram.barcelona", "com.viber.voip",
+            "jp.naver.line.android", "com.tencent.mm", "com.google.android.apps.messaging",
+            "com.samsung.android.messaging", "com.skype.raider", "us.zoom.videomeetings",
+            "com.google.android.apps.tachyon", "com.google.android.apps.dynamite"
+    ));
+
+    private static final Set<String> EMAIL_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.google.android.gm", "com.microsoft.office.outlook", "com.yahoo.mobile.client.android.mail",
+            "com.samsung.android.email.provider", "com.fsck.k9", "me.proton.android.mail",
+            "net.thunderbird.android", "me.bluemail.mail"
+    ));
+
+    private static final Set<String> FINANCE_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.google.android.apps.nbu.paisa.user", "com.phonepe.app", "net.one97.paytm",
+            "in.org.npci.upiapp", "in.amazon.mShop.android.shopping", "com.paypal.android.p2pmobile",
+            "com.venmo", "com.squareup.cash", "com.revolut.revolut", "com.transferwise.android",
+            "com.dreamplug.androidapp", "com.nextbillion.groww", "com.zerodha.kite3",
+            "com.snapwork.hdfc", "com.sbi.lotusintouch", "com.csam.icici.bank.imobile",
+            "com.axis.mobile", "com.msf.kbank.mobile"
+    ));
+
+    private static final Set<String> SHOPPING_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.amazon.mShop.android.shopping", "com.flipkart.android", "com.myntra.android",
+            "in.swiggy.android", "com.application.zomato", "com.grofers.customerapp",
+            "com.zeptoconsumerapp", "com.bigbasket.mobileapp", "com.ubercab",
+            "com.olacabs.customer", "com.rapido.passenger", "com.ebay.mobile",
+            "com.alibaba.aliexpresshd", "com.etsy.android", "com.shopify.arrive",
+            "com.meesho.supply", "com.nykaa.app"
+    ));
+
+    private static final Set<String> MEDIA_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.google.android.youtube", "com.google.android.apps.youtube.music",
+            "com.spotify.music", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient",
+            "in.startv.hotstar", "com.apple.android.music", "com.jio.media.jiobeats",
+            "com.gaana", "tv.twitch.android.app", "com.soundcloud.android",
+            "org.videolan.vlc", "com.mxtech.videoplayer.ad"
+    ));
+
+    private static String resolveAppCategory(ApplicationInfo appInfo, String pkg) {
+        if (SOCIAL_CHAT_PACKAGES.contains(pkg)) return "social";
+        if (EMAIL_PACKAGES.contains(pkg)) return "email";
+        if (FINANCE_PACKAGES.contains(pkg)) return "finance";
+        if (SHOPPING_PACKAGES.contains(pkg)) return "shopping";
+        if (MEDIA_PACKAGES.contains(pkg)) return "media";
+
+        if (appInfo != null) {
+            switch (appInfo.category) {
+                case ApplicationInfo.CATEGORY_SOCIAL:
+                    return "social";
+                case ApplicationInfo.CATEGORY_AUDIO:
+                case ApplicationInfo.CATEGORY_VIDEO:
+                case ApplicationInfo.CATEGORY_IMAGE:
+                    return "media";
+                case ApplicationInfo.CATEGORY_PRODUCTIVITY:
+                case ApplicationInfo.CATEGORY_NEWS:
+                case ApplicationInfo.CATEGORY_MAPS:
+                    return "productivity";
+                case ApplicationInfo.CATEGORY_GAME:
+                    return "games";
+                default:
+                    break;
+            }
+        }
+        return "other";
     }
 
     private boolean isInsideUpdatesCache(File file) {
