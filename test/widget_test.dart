@@ -111,6 +111,10 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    // Tap to skip the splash overlay, then let fade-out finish.
+    await tester.tapAt(const Offset(100, 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 1800));
 
     expect(find.text('Notify.'), findsOneWidget);
@@ -173,13 +177,24 @@ void main() {
     await tester.tap(find.text('Automation'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Only Announce When Locked'), findsOneWidget);
+    expect(find.text('Trigger Mode'), findsOneWidget);
+    expect(find.text('Locked Only'), findsOneWidget);
+    expect(find.text('Audio / BT'), findsOneWidget);
+    expect(find.text('Always'), findsOneWidget);
+    expect(
+      find.text(
+        'Announces only when your phone is locked, always bypassing Silent and DND.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('renders Onboarding when not yet completed',
       (WidgetTester tester) async {
     onboardingCompleted = false;
     await tester.pumpWidget(const NotifyVoiceApp());
+    await tester.pump();
+    await tester.tapAt(const Offset(100, 100));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 

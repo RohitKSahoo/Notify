@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../services/native_bridge.dart';
 import '../services/update_service.dart';
 import '../theme/notify_theme.dart';
+import '../widgets/notify_controls.dart';
 import '../widgets/update_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -360,13 +361,13 @@ class _SettingsScreenState extends State<SettingsScreen>
         Row(
           children: [
             Expanded(
-              child: _NotifyDropdown<String>(
+              child: NotifyDropdown<String>(
                 label: 'Default Mode',
                 value: _settings.defaultAnnouncementMode,
                 options: const [
-                  _DropdownOption(value: 'app_only', label: 'App Name Only'),
-                  _DropdownOption(value: 'app_title', label: 'App + Title'),
-                  _DropdownOption(value: 'full', label: 'Full Content'),
+                  DropdownOption(value: 'app_only', label: 'App Name Only'),
+                  DropdownOption(value: 'app_title', label: 'App + Title'),
+                  DropdownOption(value: 'full', label: 'Full Content'),
                 ],
                 onChanged: (val) =>
                     _update(_settings.copyWith(defaultAnnouncementMode: val)),
@@ -374,11 +375,11 @@ class _SettingsScreenState extends State<SettingsScreen>
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: _NotifyDropdown<String>(
+              child: NotifyDropdown<String>(
                 label: 'Language',
                 value: _settings.speechLanguage,
                 options: _languages
-                    .map((l) => _DropdownOption(value: l, label: l))
+                    .map((l) => DropdownOption(value: l, label: l))
                     .toList(),
                 onChanged: (val) {
                   _update(
@@ -394,13 +395,13 @@ class _SettingsScreenState extends State<SettingsScreen>
         Row(
           children: [
             Expanded(
-              child: _NotifyDropdown<String>(
+              child: NotifyDropdown<String>(
                 label: 'Speech Voice',
                 value: currentVoice,
                 options: [
-                  const _DropdownOption(value: '', label: 'System Default'),
+                  const DropdownOption(value: '', label: 'System Default'),
                   ..._voices.map(
-                    (v) => _DropdownOption(value: v.name, label: v.label),
+                    (v) => DropdownOption(value: v.name, label: v.label),
                   ),
                 ],
                 onChanged: (val) =>
@@ -480,6 +481,16 @@ class _SettingsScreenState extends State<SettingsScreen>
           onChanged: (val) =>
               _update(_settings.copyWith(duplicateFilterDuration: val.round())),
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Include Receiving Account Name'),
+          subtitle: const Text(
+            'For multi-account apps like Instagram, speaks which account received the message.',
+          ),
+          value: _settings.includeAccountName,
+          onChanged: (val) =>
+              _update(_settings.copyWith(includeAccountName: val)),
+        ),
       ],
     );
   }
@@ -488,19 +499,19 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _NotifyDropdown<String>(
+        NotifyDropdown<String>(
           label: 'Audio Output Preference',
           value: _settings.bluetoothPreference,
           options: const [
-            _DropdownOption(
+            DropdownOption(
               value: 'any',
               label: 'Any Available Output (Speaker / Headphones)',
             ),
-            _DropdownOption(
+            DropdownOption(
               value: 'prefer_bluetooth',
               label: 'Prefer Connected Bluetooth',
             ),
-            _DropdownOption(
+            DropdownOption(
               value: 'private_only',
               label: 'Only When Headphones / Bluetooth Connected',
             ),
@@ -537,38 +548,113 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  String get _triggerPreset {
+    if (_settings.bluetoothPreference == 'private_only') {
+      return 'headphones_only';
+    }
+    return _settings.onlyWhenLocked ? 'locked_only' : 'custom';
+  }
+
+  String _triggerPresetDescription(String preset) {
+    switch (preset) {
+      case 'headphones_only':
+        return 'Announces only when wired, USB-C, Bluetooth, or external wireless audio is connected.';
+      case 'custom':
+        return 'Announces anytime (locked or unlocked), respecting Silent and Do Not Disturb toggles below.';
+      default:
+        return 'Announces only when your phone is locked, always bypassing Silent and DND.';
+    }
+  }
+
   Widget _buildAutomationSection() {
     final theme = Theme.of(context);
+    final preset = _triggerPreset;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Only Announce When Locked'),
-          subtitle: const Text(
-            'Announces only while phone is locked, always bypassing Silent and DND.',
-          ),
-          value: _settings.onlyWhenLocked,
-          onChanged: (val) => _update(_settings.copyWith(onlyWhenLocked: val)),
+        Text('Trigger Mode', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        NotifySegmentedToggle<String>(
+          value: preset,
+          options: const [
+            SegmentedOption(value: 'locked_only', label: 'Locked Only'),
+            SegmentedOption(value: 'headphones_only', label: 'Audio / BT'),
+            SegmentedOption(value: 'custom', label: 'Always'),
+          ],
+          onChanged: (val) {
+            if (val == 'locked_only') {
+              _update(_settings.copyWith(
+                onlyWhenLocked: true,
+                bluetoothPreference: 'any',
+              ));
+            } else if (val == 'headphones_only') {
+              _update(_settings.copyWith(
+                onlyWhenLocked: false,
+                bluetoothPreference: 'private_only',
+              ));
+            } else {
+              _update(_settings.copyWith(
+                onlyWhenLocked: false,
+                bluetoothPreference:
+                    _settings.bluetoothPreference == 'private_only'
+                        ? 'any'
+                        : _settings.bluetoothPreference,
+              ));
+            }
+          },
         ),
-        if (!_settings.onlyWhenLocked) ...[
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Announce in Silent / Vibrate Mode'),
-            value: _settings.announceInSilent,
-            onChanged: (val) =>
-                _update(_settings.copyWith(announceInSilent: val)),
+        const SizedBox(height: 8),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _triggerPresetDescription(preset),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: NotifyTheme.textMuted,
+                  height: 1.35,
+                ),
+              ),
+              if (preset == 'headphones_only') ...[
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Also Require Screen Locked'),
+                  subtitle: const Text(
+                    'When off, announces both locked and unlocked while external audio is connected.',
+                  ),
+                  value: _settings.onlyWhenLocked,
+                  onChanged: (val) =>
+                      _update(_settings.copyWith(onlyWhenLocked: val)),
+                ),
+              ],
+              if (preset == 'custom') ...[
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Announce in Silent / Vibrate Mode'),
+                  value: _settings.announceInSilent,
+                  onChanged: (val) =>
+                      _update(_settings.copyWith(announceInSilent: val)),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Attempt Announcements in Do Not Disturb'),
+                  subtitle: const Text(
+                    'Android system and OEM policies may still suppress audio during strict DND.',
+                  ),
+                  value: _settings.announceInDnd,
+                  onChanged: (val) =>
+                      _update(_settings.copyWith(announceInDnd: val)),
+                ),
+              ],
+            ],
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Attempt Announcements in Do Not Disturb'),
-            subtitle: const Text(
-              'Android system and OEM policies may still suppress audio during strict DND.',
-            ),
-            value: _settings.announceInDnd,
-            onChanged: (val) => _update(_settings.copyWith(announceInDnd: val)),
-          ),
-        ],
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Announce Incoming VoIP Calls'),
@@ -905,162 +991,5 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
       );
     }
-  }
-}
-
-class _DropdownOption<T> {
-  final T value;
-  final String label;
-
-  const _DropdownOption({required this.value, required this.label});
-}
-
-class _NotifyDropdown<T> extends StatelessWidget {
-  final String label;
-  final T value;
-  final List<_DropdownOption<T>> options;
-  final ValueChanged<T> onChanged;
-
-  const _NotifyDropdown({
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final selectedLabel = options
-            .where((o) => o.value == value)
-            .map((o) => o.label)
-            .firstOrNull ??
-        '';
-    return LayoutBuilder(
-      builder: (context, constraints) => MenuAnchor(
-        alignmentOffset: const Offset(0, 6),
-        style: MenuStyle(
-          backgroundColor: const WidgetStatePropertyAll(
-            NotifyTheme.surfaceElevated,
-          ),
-          elevation: const WidgetStatePropertyAll(8),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(vertical: 6),
-          ),
-          maximumSize: WidgetStatePropertyAll(
-            Size(constraints.maxWidth, 260),
-          ),
-          minimumSize: WidgetStatePropertyAll(
-            Size(constraints.maxWidth, 0),
-          ),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: const BorderSide(color: NotifyTheme.borderDark),
-            ),
-          ),
-        ),
-        menuChildren: options.map((opt) {
-          final selected = opt.value == value;
-          return MenuItemButton(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              onChanged(opt.value);
-            },
-            style: ButtonStyle(
-              backgroundColor: WidgetStatePropertyAll(
-                selected
-                    ? NotifyTheme.coral.withValues(alpha: 0.14)
-                    : Colors.transparent,
-              ),
-              padding: const WidgetStatePropertyAll(
-                EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              ),
-            ),
-            trailingIcon: selected
-                ? const Icon(
-                    Icons.check_rounded,
-                    size: 16,
-                    color: NotifyTheme.coral,
-                  )
-                : null,
-            child: Text(
-              opt.label,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? NotifyTheme.coral : NotifyTheme.textPrimary,
-              ),
-            ),
-          );
-        }).toList(),
-        builder: (context, controller, child) => InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () {
-            if (controller.isOpen) {
-              controller.close();
-            } else {
-              controller.open();
-            }
-          },
-          child: Container(
-            height: 52,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: NotifyTheme.surfaceElevated,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: controller.isOpen
-                    ? NotifyTheme.coral.withValues(alpha: 0.55)
-                    : NotifyTheme.borderDark,
-              ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: NotifyTheme.textMuted,
-                          height: 1.1,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        selectedLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: NotifyTheme.textPrimary,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                AnimatedRotation(
-                  turns: controller.isOpen ? 0.5 : 0.0,
-                  duration: const Duration(milliseconds: 180),
-                  child: const Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 20,
-                    color: NotifyTheme.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

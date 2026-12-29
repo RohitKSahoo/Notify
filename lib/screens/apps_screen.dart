@@ -91,9 +91,20 @@ Future<void> showAddedAppsDrawer(
 }
 
 class _AppsScreenState extends State<AppsScreen> {
+  static const _categoryOrder = [
+    'social',
+    'email',
+    'finance',
+    'shopping',
+    'media',
+    'productivity',
+    'games',
+    'other',
+  ];
+
   List<AppConfig> _apps = [];
   String _query = '';
-  bool _onlySelected = false;
+  String _selectedFilter = 'all';
   bool _loading = true;
 
   @override
@@ -144,8 +155,12 @@ class _AppsScreenState extends State<AppsScreen> {
   @override
   Widget build(BuildContext context) {
     final filtered = _apps.where((app) {
-      if ((widget.onlyAddedPage || _onlySelected) && !app.isEnabled) {
-        return false;
+      if (widget.onlyAddedPage) {
+        if (!app.isEnabled) return false;
+      } else if (_selectedFilter == 'selected') {
+        if (!app.isEnabled) return false;
+      } else if (_selectedFilter != 'all') {
+        if (app.appCategory != _selectedFilter) return false;
       }
       if (_query.isEmpty) return true;
       final q = _query.toLowerCase();
@@ -154,6 +169,9 @@ class _AppsScreenState extends State<AppsScreen> {
     }).toList();
 
     final totalActiveCount = _apps.where((a) => a.isEnabled).length;
+    final availableCategories = _categoryOrder
+        .where((c) => _apps.any((a) => a.appCategory == c))
+        .toList();
     final allFilteredSelected =
         filtered.isNotEmpty && filtered.every((a) => a.isEnabled);
 
@@ -171,21 +189,45 @@ class _AppsScreenState extends State<AppsScreen> {
             onChanged: (val) => setState(() => _query = val),
           ),
         ),
-        if (!widget.onlyAddedPage)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
-            child: Row(
+        if (!widget.onlyAddedPage) ...[
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
                 _FilterPill(
                   label: 'All',
-                  selected: !_onlySelected,
-                  onTap: () => setState(() => _onlySelected = false),
+                  selected: _selectedFilter == 'all',
+                  onTap: () => setState(() => _selectedFilter = 'all'),
                 ),
                 const SizedBox(width: 8),
                 _FilterPill(
                   label: 'Selected ($totalActiveCount)',
-                  selected: _onlySelected,
-                  onTap: () => setState(() => _onlySelected = true),
+                  selected: _selectedFilter == 'selected',
+                  onTap: () => setState(() => _selectedFilter = 'selected'),
+                ),
+                for (final cat in availableCategories) ...[
+                  const SizedBox(width: 8),
+                  _FilterPill(
+                    label: formatAppCategoryLabel(cat),
+                    selected: _selectedFilter == cat,
+                    onTap: () => setState(() => _selectedFilter = cat),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+            child: Row(
+              children: [
+                Text(
+                  '${filtered.length} apps',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: NotifyTheme.textMuted,
+                  ),
                 ),
                 const Spacer(),
                 InkWell(
@@ -227,6 +269,7 @@ class _AppsScreenState extends State<AppsScreen> {
               ],
             ),
           ),
+        ],
         Expanded(
           child: _loading
               ? _AppsSkeletonList(onlyAddedPage: widget.onlyAddedPage)
@@ -283,7 +326,9 @@ class _AppsScreenState extends State<AppsScreen> {
                           ),
                         ),
                         subtitle: Text(
-                          '${formatAnnouncementModeLabel(app.announcementMode)}${app.priority ? ' • Priority' : ''}',
+                          '${formatAnnouncementModeLabel(app.announcementMode)}'
+                          '${app.triggerMode != 'inherit' ? ' • ${formatTriggerModeLabel(app.triggerMode)}' : ''}'
+                          '${app.priority ? ' • Priority' : ''}',
                           style: const TextStyle(
                             fontSize: 12.5,
                             color: NotifyTheme.textMuted,

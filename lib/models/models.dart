@@ -130,6 +130,7 @@ class GlobalSettings {
   final bool announceCallerName;
   final bool onlyWhenLocked;
   final bool keepAliveEnabled;
+  final bool includeAccountName;
 
   const GlobalSettings({
     this.masterEnabled = true,
@@ -153,6 +154,7 @@ class GlobalSettings {
     this.announceCallerName = true,
     this.onlyWhenLocked = true,
     this.keepAliveEnabled = true,
+    this.includeAccountName = false,
   });
 
   factory GlobalSettings.fromMap(Map<dynamic, dynamic> map) {
@@ -181,6 +183,7 @@ class GlobalSettings {
       announceCallerName: map['announceCallerName'] != false,
       onlyWhenLocked: map['onlyWhenLocked'] != false,
       keepAliveEnabled: map['keepAliveEnabled'] != false,
+      includeAccountName: map['includeAccountName'] == true,
     );
   }
 
@@ -206,6 +209,7 @@ class GlobalSettings {
         'announceCallerName': announceCallerName,
         'onlyWhenLocked': onlyWhenLocked,
         'keepAliveEnabled': keepAliveEnabled,
+        'includeAccountName': includeAccountName,
       };
 
   GlobalSettings copyWith({
@@ -230,6 +234,7 @@ class GlobalSettings {
     bool? announceCallerName,
     bool? onlyWhenLocked,
     bool? keepAliveEnabled,
+    bool? includeAccountName,
   }) {
     return GlobalSettings(
       masterEnabled: masterEnabled ?? this.masterEnabled,
@@ -256,6 +261,7 @@ class GlobalSettings {
       announceCallerName: announceCallerName ?? this.announceCallerName,
       onlyWhenLocked: onlyWhenLocked ?? this.onlyWhenLocked,
       keepAliveEnabled: keepAliveEnabled ?? this.keepAliveEnabled,
+      includeAccountName: includeAccountName ?? this.includeAccountName,
     );
   }
 }
@@ -270,6 +276,8 @@ class AppConfig {
   final String excludedCategories;
   final double speechRate;
   final double speechPitch;
+  final String triggerMode;
+  final String appCategory;
   final Uint8List? iconBytes;
 
   const AppConfig({
@@ -282,6 +290,8 @@ class AppConfig {
     required this.excludedCategories,
     this.speechRate = 0.0,
     this.speechPitch = 0.0,
+    this.triggerMode = 'inherit',
+    this.appCategory = 'other',
     this.iconBytes,
   });
 
@@ -303,6 +313,8 @@ class AppConfig {
       excludedCategories: map['excludedCategories'] as String? ?? '',
       speechRate: (map['speechRate'] as num?)?.toDouble() ?? 0.0,
       speechPitch: (map['speechPitch'] as num?)?.toDouble() ?? 0.0,
+      triggerMode: map['triggerMode'] as String? ?? 'inherit',
+      appCategory: map['appCategory'] as String? ?? 'other',
       iconBytes: bytes,
     );
   }
@@ -317,6 +329,7 @@ class AppConfig {
         'excludedCategories': excludedCategories,
         'speechRate': speechRate,
         'speechPitch': speechPitch,
+        'triggerMode': triggerMode,
       };
 
   AppConfig copyWith({
@@ -327,6 +340,7 @@ class AppConfig {
     String? excludedCategories,
     double? speechRate,
     double? speechPitch,
+    String? triggerMode,
   }) {
     return AppConfig(
       packageName: packageName,
@@ -338,6 +352,8 @@ class AppConfig {
       excludedCategories: excludedCategories ?? this.excludedCategories,
       speechRate: speechRate ?? this.speechRate,
       speechPitch: speechPitch ?? this.speechPitch,
+      triggerMode: triggerMode ?? this.triggerMode,
+      appCategory: appCategory,
       iconBytes: iconBytes,
     );
   }
@@ -438,6 +454,42 @@ String formatAnnouncementModeLabel(String mode) {
       return 'Incoming Call';
     default:
       return mode;
+  }
+}
+
+String formatTriggerModeLabel(String mode) {
+  switch (mode) {
+    case 'inherit':
+      return 'Global Default';
+    case 'headphones_only':
+      return 'Headphones / BT';
+    case 'locked_only':
+      return 'Locked Only';
+    case 'always':
+      return 'Always';
+    default:
+      return mode;
+  }
+}
+
+String formatAppCategoryLabel(String category) {
+  switch (category) {
+    case 'social':
+      return 'Social & Chat';
+    case 'email':
+      return 'Email';
+    case 'finance':
+      return 'Finance';
+    case 'shopping':
+      return 'Shopping';
+    case 'media':
+      return 'Media';
+    case 'productivity':
+      return 'Work & Tools';
+    case 'games':
+      return 'Games';
+    default:
+      return 'Other';
   }
 }
 

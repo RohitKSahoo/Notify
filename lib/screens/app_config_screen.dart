@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/native_bridge.dart';
 import '../theme/notify_theme.dart';
+import '../widgets/notify_controls.dart';
 
 class AppConfigScreen extends StatefulWidget {
   final AppConfig app;
@@ -24,6 +25,26 @@ class _AppConfigScreenState extends State<AppConfigScreen> {
     'full',
     'disabled',
   ];
+
+  static const _triggerModes = [
+    'inherit',
+    'headphones_only',
+    'locked_only',
+    'always',
+  ];
+
+  String _triggerHint(String mode) {
+    switch (mode) {
+      case 'headphones_only':
+        return 'Announces only when wired, Bluetooth, or external audio is connected.';
+      case 'locked_only':
+        return 'Announces only when the phone is locked, bypassing Silent & DND.';
+      case 'always':
+        return 'Always announces regardless of lock state, Silent, DND, or audio output.';
+      default:
+        return 'Follows the global Trigger Mode in Settings.';
+    }
+  }
 
   @override
   void initState() {
@@ -112,27 +133,45 @@ class _AppConfigScreenState extends State<AppConfigScreen> {
           ),
           const Divider(),
           const SizedBox(height: 8),
-          Text('Announcement Mode', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _modes.map((m) {
-              final selected = _config.announcementMode == m;
-              return ChoiceChip(
-                label: Text(formatAnnouncementModeLabel(m)),
-                selected: selected,
-                labelStyle: TextStyle(
-                  color: selected
-                      ? NotifyTheme.creamInk
-                      : NotifyTheme.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-                onSelected: (_) => setState(
-                  () => _config = _config.copyWith(announcementMode: m),
-                ),
-              );
-            }).toList(),
+          NotifyDropdown<String>(
+            label: 'Announcement Mode',
+            value: _modes.contains(_config.announcementMode)
+                ? _config.announcementMode
+                : 'default',
+            options: _modes
+                .map(
+                  (m) => DropdownOption(
+                    value: m,
+                    label: formatAnnouncementModeLabel(m),
+                  ),
+                )
+                .toList(),
+            onChanged: (val) =>
+                setState(() => _config = _config.copyWith(announcementMode: val)),
+          ),
+          const SizedBox(height: 16),
+          Text('Trigger Condition', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          NotifySegmentedToggle<String>(
+            value: _triggerModes.contains(_config.triggerMode)
+                ? _config.triggerMode
+                : 'inherit',
+            options: const [
+              SegmentedOption(value: 'inherit', label: 'Global'),
+              SegmentedOption(value: 'headphones_only', label: 'Audio / BT'),
+              SegmentedOption(value: 'locked_only', label: 'Locked'),
+              SegmentedOption(value: 'always', label: 'Always'),
+            ],
+            onChanged: (val) =>
+                setState(() => _config = _config.copyWith(triggerMode: val)),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _triggerHint(_config.triggerMode),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: NotifyTheme.textMuted,
+              height: 1.35,
+            ),
           ),
           const SizedBox(height: 16),
           SwitchListTile(
